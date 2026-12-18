@@ -257,7 +257,9 @@ public class ClientRequest internal constructor(
         if (query.isEmpty()) return base
         val encoded = query.joinToString("&") { (k, v) -> WebClient.encodeQuery(k) + "=" + WebClient.encodeQuery(v) }
         val separator = if (base.rawQuery == null) "?" else "&"
-        return URI.create(base.toString() + separator + encoded)
+        val url = base.toString()
+        val fragmentStart = url.indexOf('#').takeIf { it >= 0 } ?: url.length
+        return URI.create(url.substring(0, fragmentStart) + separator + encoded + url.substring(fragmentStart))
     }
 
     /** Returns the response regardless of status. */
