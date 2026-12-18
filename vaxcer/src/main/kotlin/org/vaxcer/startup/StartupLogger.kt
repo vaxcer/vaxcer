@@ -12,6 +12,7 @@ internal class StartupLogger(
     options: StartupLog,
     private val write: (String) -> Unit = { log.info(it) },
     private val warn: (String) -> Unit = { log.warn(it) },
+    private val banner: BannerPrinter? = null,
 ) {
     val standalone = applicationName == null
     private val applicationName = applicationName ?: "Vaxcer"
@@ -32,6 +33,7 @@ internal class StartupLogger(
     }
 
     fun starting() {
+        banner?.print(applicationName)
         line("application") { "Starting $applicationName using Java ${System.getProperty("java.version")}" }
         // TODO: Remove the namespace-migration entry and its warning in 1.6.0.
         if (selected("namespace-migration")) warn(NAMESPACE_MIGRATION)

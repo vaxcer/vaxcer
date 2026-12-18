@@ -16,6 +16,13 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `literal` | `false` | 환경 변수 값에 포함된 `${...}`까지 원문 그대로 읽음 |
 | `ignore-blank` | `false` | 빈 문자열과 공백뿐인 값을 미설정으로 처리 |
 
+## vaxcer.banner {#banner}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.banner.mode` | `console` | [배너](../guide/startup#banner)를 표준 출력(`console`)이나 SLF4J(`log`)로 보내거나 생략(`off`) |
+| `vaxcer.banner.location` | 자동 | UTF-8 클래스패스 리소스. 생략하면 `banner.txt`를 찾고 파일이 없으면 기본 로고를 표시합니다. |
+
 ## vaxcer.startup {#startup}
 
 | 키 | 기본값 | 설명 |

@@ -15,6 +15,9 @@ import org.vaxcer.netty.NettyHttpServer
 import org.vaxcer.openapi.OpenApiModule
 import org.vaxcer.runtime.BlockingDispatcher
 import org.vaxcer.runtime.BlockingWorkerObserver
+import org.vaxcer.startup.Banner
+import org.vaxcer.startup.BannerMode
+import org.vaxcer.startup.BannerPrinter
 import org.vaxcer.startup.StartupLog
 import org.vaxcer.startup.StartupLogContributor
 import org.vaxcer.startup.StartupLogger
@@ -204,6 +207,15 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
     private val literalOverrideKeys = mutableSetOf<String>()
     private val activeProfiles = mutableListOf<String>()
     private val startupLog = StartupLog()
+    private var banner: Banner? = null
+
+    /** Overrides `vaxcer.banner.mode`. Applications use [BannerMode.CONSOLE] by default. */
+    public var bannerMode: BannerMode? = null
+
+    /** Use this banner in place of the classpath resource or the built-in banner. */
+    public fun banner(banner: Banner) {
+        this.banner = banner
+    }
 
     /** Select startup messages and add application-specific entries. */
     public fun startup(configure: StartupLog.() -> Unit) {
@@ -211,7 +223,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
     }
 
     internal fun startupLogger(environment: Environment, applicationName: String?): StartupLogger =
-        StartupLogger(environment, applicationName, startupLog)
+        StartupLogger(environment, applicationName, startupLog, banner = BannerPrinter(environment, bannerMode, banner))
 
     /** Overrides all other property sources. Values can contain configuration placeholders. */
     public fun properties(vararg entries: Pair<String, Any>) {

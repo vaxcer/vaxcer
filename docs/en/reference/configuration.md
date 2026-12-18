@@ -16,6 +16,13 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 | `literal` | `false` | Read the variable verbatim, including `${...}` |
 | `ignore-blank` | `false` | Treat an empty or whitespace-only variable as absent |
 
+## vaxcer.banner {#banner}
+
+| Key | Default | Description |
+|---|---|---|
+| `vaxcer.banner.mode` | `console` | Print the [banner](../guide/startup#banner) to stdout (`console`), send it to SLF4J (`log`), or skip it (`off`) |
+| `vaxcer.banner.location` | Auto | UTF-8 classpath resource. If omitted, use `banner.txt` when present or the built-in logo otherwise. |
+
 ## vaxcer.startup {#startup}
 
 | Key | Default | Description |

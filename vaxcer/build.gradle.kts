@@ -5,6 +5,8 @@ plugins {
 }
 
 ksp {
+    arg("vaxcer.key.vaxcer.banner.mode", "org.vaxcer.startup.BannerMode")
+    arg("vaxcer.key.vaxcer.banner.location", "kotlin.String?")
     arg("vaxcer.key.vaxcer.startup.enabled", "kotlin.Boolean")
     arg("vaxcer.key.vaxcer.startup.exclude", "kotlin.collections.Set<kotlin.String>")
     arg("vaxcer.bind.org.vaxcer.ServerProperties", "vaxcer.server")
@@ -16,6 +18,12 @@ ksp {
 }
 
 description = "A coroutine-based web framework for Kotlin with an embedded Netty server"
+
+val bannerVersion = mapOf("vaxcerVersion" to version.toString())
+tasks.processResources {
+    inputs.properties(bannerVersion)
+    filesMatching("org/vaxcer/startup/version.txt") { expand(bannerVersion) }
+}
 
 dependencies {
     api(project(":vaxcer-core"))

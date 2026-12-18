@@ -50,9 +50,11 @@ public final class org/vaxcer/VaxcerApplication {
 
 public final class org/vaxcer/VaxcerBuilder {
 	public fun <init> ()V
+	public final fun banner (Lorg/vaxcer/startup/Banner;)V
 	public final fun cors (Lorg/vaxcer/web/cors/CorsConfig;)V
 	public static synthetic fun cors$default (Lorg/vaxcer/VaxcerBuilder;Lorg/vaxcer/web/cors/CorsConfig;ILjava/lang/Object;)V
 	public final fun filter (Lorg/vaxcer/web/filter/WebFilter;)V
+	public final fun getBannerMode ()Lorg/vaxcer/startup/BannerMode;
 	public final fun getBlockedThreadThreshold-FghU774 ()Lkotlin/time/Duration;
 	public final fun getBlockingDetection ()Ljava/lang/Boolean;
 	public final fun getBlockingThreads ()Ljava/lang/Integer;
@@ -70,6 +72,7 @@ public final class org/vaxcer/VaxcerBuilder {
 	public final fun profiles ([Ljava/lang/String;)V
 	public final fun properties ([Lkotlin/Pair;)V
 	public final fun routes (Lkotlin/jvm/functions/Function1;)V
+	public final fun setBannerMode (Lorg/vaxcer/startup/BannerMode;)V
 	public final fun setBlockedThreadThreshold-BwNAW2A (Lkotlin/time/Duration;)V
 	public final fun setBlockingDetection (Ljava/lang/Boolean;)V
 	public final fun setBlockingThreads (Ljava/lang/Integer;)V
@@ -177,6 +180,19 @@ public final class org/vaxcer/mail/MailSendException : java/lang/RuntimeExceptio
 
 public abstract interface class org/vaxcer/mail/MailSender {
 	public abstract fun send (Lorg/vaxcer/mail/MailMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class org/vaxcer/startup/Banner {
+	public abstract fun render (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class org/vaxcer/startup/BannerMode : java/lang/Enum {
+	public static final field CONSOLE Lorg/vaxcer/startup/BannerMode;
+	public static final field LOG Lorg/vaxcer/startup/BannerMode;
+	public static final field OFF Lorg/vaxcer/startup/BannerMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vaxcer/startup/BannerMode;
+	public static fun values ()[Lorg/vaxcer/startup/BannerMode;
 }
 
 public final class org/vaxcer/startup/StartupInfo {

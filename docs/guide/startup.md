@@ -2,7 +2,7 @@
 description: 시작 로그에서 필요한 항목을 선택하고 앱이 준비되면 메시지 추가하기
 ---
 
-# 시작 로그
+# 시작 로그와 배너
 
 `application.toml`에서 `vaxcer.startup.exclude`에 숨길 시작 로그의 ID를 지정하세요. 예를 들어 다음 설정은 활성 프로필과 라우트 수를 숨깁니다.
 
@@ -12,6 +12,47 @@ exclude = ["profiles", "routes"]
 ```
 
 같은 섹션에 `enabled = false`를 지정하면 이전 안내 경고를 포함해 시작 로그를 모두 끕니다. 그 밖의 경고, 오류, 액세스 로그, 종료 메시지에는 각각의 로그 설정이 적용됩니다.
+
+## 배너 바꾸기 {#banner}
+
+`runVaxcer`로 웹 앱이나 워커를 실행하면 시작 로그 앞에 Vaxcer 로고와 프레임워크 버전이 한 번 표시됩니다. 독립 HTTP 서버는 `start()`를 호출할 때 배너를 출력합니다.
+
+로고를 바꾸려면 `src/main/resources/banner.txt`를 UTF-8로 저장하세요. 배너는 들여쓰기를 유지합니다. 다음 세 변수만 값으로 바꾸고 다른 변수는 그대로 출력합니다.
+
+```text
+${application.name}
+Vaxcer ${vaxcer.version} | Java ${java.version}
+```
+
+`${application.name}`에는 `runVaxcer`에 전달한 클래스의 이름이 패키지 경로 없이 들어갑니다. 독립 서버에서는 `Vaxcer`를 사용합니다. 버전은 Vaxcer 빌드와 실행 중인 Java 런타임에서 가져옵니다.
+
+다른 파일을 사용하고 로거로 배너를 출력하려면 `application.toml`에 다음과 같이 설정하세요.
+
+```toml
+[vaxcer.banner]
+mode = "log"
+location = "classpath:branding/orders.txt"
+```
+
+- `console`은 표준 출력에, `log`는 SLF4J의 INFO 메시지 하나에 배너를 기록합니다. `off`는 배너 파일을 읽거나 출력하지 않습니다. 환경 변수로 끄려면 `VAXCER_BANNER_MODE=off`를 지정하세요.
+- `location`을 생략하면 Vaxcer는 `banner.txt`를 찾고, 파일이 없으면 기본 로고를 표시합니다. `location`을 직접 지정하면 해당 파일이 클래스패스에 있어야 합니다. 네이티브 이미지를 빌드할 때는 직접 지정한 경로를 리소스 메타데이터에 추가하세요. 기본 경로는 이미 포함돼 있습니다.
+- `vaxcer.startup.enabled`는 배너와 별개로 시작 로그를 제어합니다. 셸 명령과 일회성 컨텍스트에서는 배너를 생략합니다. `startTestApplication`의 기본 모드는 `OFF`입니다.
+
+Kotlin에서 출력 방식과 내용을 지정하려면 빌더를 사용하세요. 빌더에서 지정한 모드와 메시지가 설정 파일의 모드와 배너 파일보다 우선합니다.
+
+```kotlin
+import org.vaxcer.runVaxcer
+import org.vaxcer.startup.BannerMode
+
+class OrdersApplication
+
+fun main() {
+    runVaxcer<OrdersApplication> {
+        bannerMode = BannerMode.LOG
+        banner { name -> "Welcome to $name!" }
+    }.awaitTermination()
+}
+```
 
 ## 출력 항목 선택하기 {#entries}
 

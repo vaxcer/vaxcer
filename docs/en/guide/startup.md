@@ -2,7 +2,7 @@
 description: Choose which startup messages to log and add a message when the application is ready
 ---
 
-# Startup logs
+# Startup logs and banners
 
 Use `vaxcer.startup.exclude` in `application.toml` to hide individual startup messages. For example, omit active profiles and the route count with this setting.
 
@@ -12,6 +12,47 @@ exclude = ["profiles", "routes"]
 ```
 
 Set `enabled = false` in the same section to turn off all startup entries, including the migration warning. Other warnings, errors, access logs, and shutdown messages keep their own logging settings.
+
+## Customize the banner {#banner}
+
+`runVaxcer` prints the Vaxcer logo and framework version once before the startup messages. Web and worker applications use this default. A standalone HTTP server prints its banner when you call `start()`.
+
+To replace the logo, create `src/main/resources/banner.txt` in UTF-8. The banner preserves indentation. It expands these three placeholders and leaves other placeholders unchanged.
+
+```text
+${application.name}
+Vaxcer ${vaxcer.version} | Java ${java.version}
+```
+
+`${application.name}` is the simple name of the class passed to `runVaxcer`. A standalone server uses `Vaxcer`. The versions come from the Vaxcer build and the Java runtime.
+
+To use a different resource and send the banner through your logger, put the following settings in `application.toml`.
+
+```toml
+[vaxcer.banner]
+mode = "log"
+location = "classpath:branding/orders.txt"
+```
+
+- `console` writes to standard output. `log` sends one INFO message through SLF4J. `off` skips the banner and its resource lookup. To disable it from the environment, set `VAXCER_BANNER_MODE=off`.
+- If you omit `location`, Vaxcer looks for `banner.txt` and falls back to the built-in logo. If you set `location`, the resource must exist on the classpath. For native images, include custom paths in your resource metadata. The default path is already included.
+- `vaxcer.startup.enabled` controls the other startup messages independently. Shell commands and one-shot contexts skip banners. `startTestApplication` sets the mode to `OFF` by default.
+
+To set the mode and text in Kotlin, use the builder. Its settings take precedence over the configured mode and file.
+
+```kotlin
+import org.vaxcer.runVaxcer
+import org.vaxcer.startup.BannerMode
+
+class OrdersApplication
+
+fun main() {
+    runVaxcer<OrdersApplication> {
+        bannerMode = BannerMode.LOG
+        banner { name -> "Welcome to $name!" }
+    }.awaitTermination()
+}
+```
 
 ## Choose entries {#entries}
 

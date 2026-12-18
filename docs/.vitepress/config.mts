@@ -62,7 +62,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
         page('/guide/configuration', '설정', 'Configuration'),
         page('/guide/local-cache', '조회 캐시', 'Caching lookups'),
         page('/guide/application-modes', '애플리케이션 실행 모드', 'Application modes'),
-        page('/guide/startup', '시작 로그', 'Startup logs'),
+        page('/guide/startup', '시작 로그와 배너', 'Startup logs and banners'),
         page('/guide/shell', '셸과 명령어', 'Shell and commands'),
         page('/guide/devtools', '애플리케이션 진단', 'Application diagnostics'),
         page('/guide/background-jobs', '백그라운드 작업', 'Background jobs'),

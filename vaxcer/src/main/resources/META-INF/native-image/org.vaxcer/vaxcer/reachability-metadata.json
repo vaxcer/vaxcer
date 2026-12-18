@@ -1,6 +1,10 @@
 {
   "reflection": [
     {
+      "type": "org.vaxcer.startup.BannerMode",
+      "allPublicMethods": true
+    },
+    {
       "type": "org.vaxcer.ServerProperties",
       "allDeclaredConstructors": true,
       "allPublicConstructors": true,
@@ -660,6 +664,12 @@
     }
   ],
   "resources": [
+    {
+      "glob": "banner.txt"
+    },
+    {
+      "glob": "org/vaxcer/startup/version.txt"
+    },
     {
       "glob": "logback.xml"
     },
