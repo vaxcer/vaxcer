@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.nio.charset.Charset
 import java.nio.file.Path
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
@@ -125,9 +124,9 @@ internal class ReturnValueWriter(
             else -> JsonCodec.CONTENT_TYPE
         }
         val bytes = when (value) {
-            is String -> value.toByteArray(charset(contentType))
+            is String -> value.toByteArray(MediaTypes.charset(contentType))
             is ByteArray -> value
-            is View -> render(value).toByteArray(charset(contentType))
+            is View -> render(value).toByteArray(MediaTypes.charset(contentType))
             else -> encode(value, contentType)
         }
         headers[HttpHeaders.CONTENT_TYPE] = contentType
@@ -236,7 +235,7 @@ internal class ReturnValueWriter(
                 source.map { sse(it) }
             }
             NDJSON -> source.map { codec.write(it) + NEWLINE }
-            TEXT -> charset(contentType).let { charset -> source.map { (it as String).toByteArray(charset) } }
+            TEXT -> MediaTypes.charset(contentType).let { charset -> source.map { (it as String).toByteArray(charset) } }
             OCTET -> if (offload) source.map { (it as ByteArray).copyOf() } else source.map { it as ByteArray }
             else -> jsonArray(source)
         }
@@ -314,9 +313,6 @@ internal class ReturnValueWriter(
         out.append('\n')
         return out.toString().toByteArray(Charsets.UTF_8)
     }
-
-    /** Encodes text in the charset that the Content-Type names, or in UTF-8. */
-    private fun charset(contentType: String): Charset = MediaTypes.parameter(contentType, "charset")?.let(Charset::forName) ?: Charsets.UTF_8
 
     private fun String.singleLine() = replace('\n', ' ').replace('\r', ' ')
 

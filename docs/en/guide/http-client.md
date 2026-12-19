@@ -72,10 +72,12 @@ class PaymentGateway(webClient: WebClient) {
 
 - Pass one argument for each URI placeholder, such as `{name}`. The client URL-encodes each argument and fills the placeholders in order.
 - Use `body(value)` for JSON, `body(bytes, contentType)` for bytes, and `textBody(text)` for text.
+- `textBody(text, contentType)` encodes the text using the `charset` in `contentType`. If you omit `charset`, the client uses UTF-8. An invalid or unsupported charset name causes `textBody` to throw `IllegalArgumentException` before the client sends the request.
 - `retrieve<T>()` reads the body of a successful response. For a non-2xx response, it throws `WebClientResponseException`. Inspect the exception's `status`, `headers`, and `body` properties for details.
 - `exchange()` returns a `ClientResponse` for any status. Use `body<T>()` or `bodyAsString()` to read the body and `requireSuccess()` to check the status.
 - Connection failures and timeouts throw `WebClientRequestException`.
 - `body<String>()` reads text, `body<ByteArray>()` reads bytes, and `body<Unit>()` discards the body. All three accept an empty body.
+- `bodyAsString()`, `body<String>()`, and `WebClientResponseException.body` use the `charset` in the response's `Content-Type` header. The client uses UTF-8 if the charset is missing, invalid, or unsupported.
 - When decoding JSON into a type such as `Item`, an empty body or a type mismatch raises `WebClientDecodingException`. If the body contains the JSON value `null`, `body<Item?>()` returns `null` and `body<Item>()` throws the exception. The same decoding rules apply to `retrieve<T>()` and declarative clients. A gateway can handle this exception with `@ExceptionHandler` and return 502.
 - `withBaseUrl` and `withHeader` return new clients that share the connection pool.
 

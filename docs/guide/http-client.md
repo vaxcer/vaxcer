@@ -72,10 +72,12 @@ class PaymentGateway(webClient: WebClient) {
 
 - URI의 `{name}`에는 인자를 전달한 순서대로 인코딩해 넣습니다.
 - JSON 본문은 `body(value)`, 바이트 본문은 `body(bytes, contentType)`, 텍스트 본문은 `textBody(text)`로 지정합니다.
+- `textBody(text, contentType)`은 `contentType`의 `charset`으로 문자열을 인코딩합니다. 생략하면 UTF-8을 사용합니다. 문자셋 이름이 잘못됐거나 지원하지 않는 문자셋이면 요청을 보내기 전에 `IllegalArgumentException`이 발생합니다.
 - `retrieve<T>()`는 성공 응답의 본문을 읽습니다. 2xx 이외의 응답을 받으면 `WebClientResponseException`이 발생합니다. 예외의 `status`, `headers`, `body`에서 응답을 확인할 수 있습니다.
 - `exchange()`는 상태 코드와 관계없이 `ClientResponse`를 반환합니다. 본문은 `body<T>()`나 `bodyAsString()`으로 읽고, 성공 여부는 `requireSuccess()`로 검사합니다.
 - 연결에 실패하거나 제한 시간을 초과하면 `WebClientRequestException`이 발생합니다.
 - `body<String>()`은 본문을 텍스트로, `body<ByteArray>()`는 바이트로 읽습니다. `body<Unit>()`은 본문을 버립니다. 세 타입 모두 빈 본문을 허용합니다.
+- `bodyAsString()`, `body<String>()`, `WebClientResponseException.body`는 응답의 `Content-Type`에 지정된 `charset`으로 본문을 읽습니다. 문자셋이 없거나 이름이 잘못됐거나 지원하지 않는 문자셋이면 UTF-8을 사용합니다.
 - `Item`처럼 JSON으로 읽는 타입은 본문이 비어 있거나 타입이 맞지 않으면 `WebClientDecodingException`이 발생합니다. 본문이 JSON 값 `null`이면 `body<Item?>()`은 `null`을 반환하고 `body<Item>()`은 예외를 던집니다. `retrieve<T>()`와 선언형 클라이언트도 같은 규칙을 따릅니다. 게이트웨이에서는 이 예외를 `@ExceptionHandler`로 처리해 502를 반환할 수 있습니다.
 - `withBaseUrl`, `withHeader`는 연결 풀을 공유하는 새 클라이언트를 돌려줍니다.
 

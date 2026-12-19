@@ -7,6 +7,7 @@ import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpStatus
 import org.vaxcer.web.http.MediaType
+import org.vaxcer.web.http.MediaTypes
 import org.vaxcer.web.http.ServerSentEvent
 import org.vaxcer.web.http.baseType
 import org.vaxcer.web.http.bodyLines
@@ -246,8 +247,12 @@ public class ClientRequest internal constructor(
         headers[HttpHeaders.CONTENT_TYPE] = contentType
     }
 
+    /**
+     * Encodes [text] with the charset in [contentType], or UTF-8 if omitted.
+     * Throws [IllegalArgumentException] if the charset name is invalid or unsupported.
+     */
     public fun textBody(text: String, contentType: String = "text/plain; charset=utf-8"): ClientRequest =
-        body(text.toByteArray(StandardCharsets.UTF_8), contentType)
+        body(text.toByteArray(MediaTypes.charset(contentType)), contentType)
 
     /** Overrides the response timeout for this request. */
     public fun timeout(timeout: Duration): ClientRequest = apply { this.timeout = timeout }
@@ -360,7 +365,16 @@ public class ClientResponse internal constructor(
     public val body: ByteArray get() = checkNotNull(bufferedBody) { "Streaming response body is available only to the flow collector" }
     public val isSuccess: Boolean get() = status.code in 200..299
 
-    public fun bodyAsString(): String = String(body, StandardCharsets.UTF_8)
+    /** Decodes the body with the response charset, or UTF-8 if it is missing, invalid, or unsupported. */
+    public fun bodyAsString(): String {
+        val charset = try {
+            MediaTypes.charset(headers[HttpHeaders.CONTENT_TYPE])
+        } catch (_: IllegalArgumentException) {
+            // An invalid response charset must not hide an HTTP error in requireSuccess().
+            Charsets.UTF_8
+        }
+        return String(body, charset)
+    }
 
     /**
      * Discards the body for `Unit`, returns text for `String` or bytes for `ByteArray`, and decodes other types as JSON.
