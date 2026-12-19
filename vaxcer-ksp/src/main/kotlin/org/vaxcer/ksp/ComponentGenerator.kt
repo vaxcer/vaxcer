@@ -219,6 +219,10 @@ internal class ComponentGenerator(
     private fun listenerCalls(type: KSClassDeclaration): String? {
         val methods = type.getAllFunctions().filter { it.annotation("org.vaxcer.core.EventListener") != null }.toList()
         if (methods.isEmpty()) return null
+        // Reflection reports the misplaced @Order at startup.
+        if (type.getAllFunctions().any { it.annotation("org.vaxcer.core.Order") != null && it.annotation("org.vaxcer.core.EventListener") == null }) {
+            throw Fallback("@Order on a method without @EventListener")
+        }
         checkAccessible(type)
         if (type.typeParameters.isNotEmpty()) throw Fallback("generic listener class")
         val owner = reference(type)
@@ -235,7 +239,8 @@ internal class ComponentGenerator(
                 throw Fallback("event type requires runtime validation")
             }
             val argument = if (event.declaration.qualifiedName?.asString() == "kotlin.Any") "event" else "event as ${renderType(event)}"
-            "GeneratedEventListener(${str(name)}, ${classLiteral(event, name)}) { target, event -> " +
+            val order = function.annotation("org.vaxcer.core.Order")?.argument("value")?.let { ", order = $it" }.orEmpty()
+            "GeneratedEventListener(${str(name)}, ${classLiteral(event, name)}$order) { target, event -> " +
                 "$receiver.${escape(name)}($argument) }"
         }
         return "$owner::class to listOf(\n            ${calls.joinToString(",\n            ")},\n        )"

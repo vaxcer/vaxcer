@@ -159,10 +159,12 @@ public final class org/vaxcer/core/container/GeneratedComponent {
 }
 
 public final class org/vaxcer/core/container/GeneratedEventListener {
-	public fun <init> (Ljava/lang/String;Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function3;)V
+	public fun <init> (Ljava/lang/String;Lkotlin/reflect/KClass;Ljava/lang/Integer;Lkotlin/jvm/functions/Function3;)V
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/reflect/KClass;Ljava/lang/Integer;Lkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getEventType ()Lkotlin/reflect/KClass;
 	public final fun getInvoke ()Lkotlin/jvm/functions/Function3;
 	public final fun getName ()Ljava/lang/String;
+	public final fun getOrder ()Ljava/lang/Integer;
 }
 
 public final class org/vaxcer/core/container/GeneratedVaxelContext {

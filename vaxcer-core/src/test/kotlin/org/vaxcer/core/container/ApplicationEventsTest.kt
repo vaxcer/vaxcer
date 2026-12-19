@@ -113,6 +113,68 @@ class ApplicationEventsTest {
         assertEquals(listOf("created"), calls)
     }
 
+    @Order(5)
+    class Steps(private val calls: MutableList<String>) {
+        @EventListener
+        @Order(10)
+        fun late(event: Created) { calls += "late" }
+
+        @EventListener
+        fun classOrder(event: Created) { calls += "class" }
+
+        @EventListener
+        @Order(1)
+        fun early(event: Created) { calls += "early" }
+    }
+
+    class Middle(private val calls: MutableList<String>) : Ordered {
+        override val order = 100
+
+        @EventListener
+        @Order(7)
+        fun middle(event: Created) { calls += "middle" }
+    }
+
+    @Test
+    fun `when listener functions declare an order then it overrides the class order across Vaxels`() = runTest {
+        val publisher = ApplicationEvents().apply { bind(listOf(Steps(calls), Middle(calls)), generated = false) }
+        publisher.publish(Created)
+        assertEquals(listOf("early", "class", "middle", "late"), calls)
+    }
+
+    class Same(private val calls: MutableList<String>, private val label: String) {
+        @EventListener
+        @Order(3)
+        fun second(event: Created) { calls += "$label.second" }
+
+        @EventListener
+        @Order(3)
+        fun first(event: Created) { calls += "$label.first" }
+    }
+
+    @Test
+    fun `when function orders are equal then Vaxel creation order and function name decide`() = runTest {
+        val publisher = ApplicationEvents().apply { bind(listOf(Same(calls, "a"), Same(calls, "b")), generated = false) }
+        publisher.publish(Created)
+        assertEquals(listOf("a.first", "a.second", "b.first", "b.second"), calls)
+    }
+
+    open class OrderedBase(private val calls: MutableList<String>) {
+        @EventListener
+        @Order(-1)
+        fun inherited(event: Created) { calls += "inherited" }
+    }
+
+    @Order(5)
+    class OrderedChild(calls: MutableList<String>) : OrderedBase(calls)
+
+    @Test
+    fun `when an inherited listener function declares an order then the subclass listener uses it`() = runTest {
+        val publisher = ApplicationEvents().apply { bind(listOf(AllChanges(calls), OrderedChild(calls)), generated = false) }
+        publisher.publish(Created)
+        assertEquals(listOf("inherited", "all"), calls)
+    }
+
     class Invalid {
         @EventListener
         fun noArguments() {}
@@ -121,6 +183,16 @@ class ApplicationEventsTest {
     @Test
     fun `when an event parameter is missing then registration fails`() {
         assertFailsWith<VaxelCreationException> { ApplicationEvents().bind(listOf(Invalid()), generated = false) }
+    }
+
+    class FactoryConfig {
+        @Order(1)
+        fun auth(): String = "auth"
+    }
+
+    @Test
+    fun `when a method without a listener declares an order then registration fails`() {
+        assertFailsWith<VaxelCreationException> { ApplicationEvents().bind(listOf(FactoryConfig()), generated = false) }
     }
 
     class PublisherOwner(val events: EventPublisher) {

@@ -143,7 +143,7 @@ Declare a regular or `suspend` method with one event parameter. A listener recei
 
 - Publish after the container finishes initialization and before shutdown. Do not publish inside `@PostConstruct`.
 - If you register the same instance under several names, each listener on that instance runs once per matching event.
-- `publish` runs one listener at a time in the caller's coroutine. `Ordered` takes precedence over `@Order`. Lower order values run first. Ties follow Vaxel creation order. Methods on the same Vaxel run in order of function name, then event class name.
+- `publish` runs one listener at a time in the caller's coroutine. Lower order values run first. A listener's order value comes from `@Order` on the method. Without it, the value comes from the class: `Ordered` if the class implements it, otherwise the class's `@Order`. Listeners with equal values run in Vaxel creation order. On the same Vaxel, they run in order of function name, then event class name. The application fails to start if `@Order` is on a method without `@EventListener`.
 - If no listener matches, `publish` returns immediately. A listener failure or coroutine cancellation stops dispatch and propagates to the caller.
 
 A failure cannot recall a sent email. Dispatch does not wait for a transaction commit or retry after shutdown. To store events with business data and publish after commit, use the [Kafka outbox](./kafka-outbox).

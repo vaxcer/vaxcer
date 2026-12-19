@@ -2,20 +2,26 @@ package org.vaxcer.core.container
 
 import org.vaxcer.core.EventListener
 import org.vaxcer.core.EventPublisher
+import org.vaxcer.core.Order
 import org.vaxcer.core.Ordered
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
 import kotlin.reflect.full.callSuspend
+import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.hasAnnotation
 import kotlin.reflect.full.memberFunctions
 import kotlin.reflect.jvm.isAccessible
 
-/** A listener descriptor emitted by vaxcer-ksp. The container supplies the active Vaxel at dispatch time. */
+/**
+ * A listener descriptor emitted by vaxcer-ksp. The container supplies the active Vaxel at dispatch time.
+ * [order] is the listener function's [Order] value, or null when the function has none.
+ */
 public class GeneratedEventListener(
     public val name: String,
     public val eventType: KClass<*>,
+    public val order: Int? = null,
     public val invoke: suspend (target: Any, event: Any) -> Unit,
 )
 
@@ -33,7 +39,7 @@ internal class ApplicationEvents : EventPublisher {
         listeners = instances.flatMap { instance ->
             val handlers = calls[instance::class] ?: reflectiveListeners(instance::class)
             handlers.sortedWith(compareBy({ it.name }, { it.eventType.java.name })).map { Listener(instance, it) }
-        }.sortedBy { Ordered.orderOf(it.target) }
+        }.sortedBy { it.handler.order ?: Ordered.orderOf(it.target) }
     }
 
     fun clear() {
@@ -54,6 +60,11 @@ internal class ApplicationEvents : EventPublisher {
     private fun reflectiveListeners(type: KClass<*>): List<GeneratedEventListener> {
         // Use the same lookup as lifecycle methods. This includes inherited protected functions.
         val functions = runCatching { type.memberFunctions }.getOrDefault(emptyList())
+        functions.firstOrNull { it.hasAnnotation<Order>() && !it.hasAnnotation<EventListener>() }?.let {
+            throw VaxelCreationException(
+                "@Order on ${type.qualifiedName}.${it.name} has no effect. Put @Order on the class or on an @EventListener method",
+            )
+        }
         return functions.filter { it.hasAnnotation<EventListener>() }.map { listener(type, it) }
     }
 
@@ -68,7 +79,7 @@ internal class ApplicationEvents : EventPublisher {
             )
         }
         function.isAccessible = true
-        return GeneratedEventListener(function.name, eventType) { target, event ->
+        return GeneratedEventListener(function.name, eventType, function.findAnnotation<Order>()?.value) { target, event ->
             try {
                 function.callSuspend(target, event)
             } catch (e: java.lang.reflect.InvocationTargetException) {
