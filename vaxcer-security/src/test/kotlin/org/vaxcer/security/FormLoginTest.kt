@@ -43,9 +43,10 @@ class FormLoginTest {
     }
     private val store = InMemorySessionStore()
 
-    private fun app(csrf: CsrfProperties = CsrfProperties()): WebHandler {
+    private fun app(csrf: CsrfProperties = CsrfProperties(), loginPage: String = "/login"): WebHandler {
         val access = FormLoginRouteAccess(
             FormLoginProperties(
+                loginPage = loginPage,
                 routes = listOf(
                     SecurityRule(HttpMethod.GET, "/", AccessMode.PUBLIC),
                     SecurityRule(HttpMethod.GET, "/me", AccessMode.AUTHENTICATED),
@@ -150,6 +151,22 @@ class FormLoginTest {
 
         assertEquals(401, client.send(HttpMethod.GET, "/me").status.code)
         assertNull(client.cookie)
+    }
+
+    @Test
+    fun `only a text-html range with a positive quality accepts HTML`() {
+        for (accept in listOf("text/html", "TEXT/HTML;q=0.1", "application/json, text/html;level=1")) assertTrue(acceptsHtml(listOf(accept)), accept)
+        for (accept in listOf("application/json, text/html;q=0", "text/html; Q=0.000", "*/*", "application/x+text/html")) {
+            assertFalse(acceptsHtml(listOf(accept)), accept)
+        }
+    }
+
+    @Test
+    fun `a trailing slash in the login page setting does not cause a redirect loop`() {
+        val browser = Browser(app(loginPage = "/login/"))
+
+        assertRedirect("/login/", browser.send(HttpMethod.GET, "/me"))
+        assertEquals(200, browser.send(HttpMethod.GET, "/login/").status.code)
     }
 
     @Test

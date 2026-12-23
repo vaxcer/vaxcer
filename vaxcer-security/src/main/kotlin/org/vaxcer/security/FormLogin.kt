@@ -111,15 +111,19 @@ public class FormLoginRouteAccess(
     }
 
     private fun isLoginRoute(route: Route): Boolean = when (route.method) {
-        HttpMethod.GET -> route.pattern.raw == properties.loginPage
-        HttpMethod.POST -> route.pattern.raw == properties.processingPath || route.pattern.raw == properties.logoutPath
+        HttpMethod.GET -> samePath(route.pattern.raw, properties.loginPage)
+        HttpMethod.POST -> samePath(route.pattern.raw, properties.processingPath) || samePath(route.pattern.raw, properties.logoutPath)
         else -> false
     }
 
+    /** Ignores empty segments as the router does, so `/login/` and `/login` are the same page. */
+    private fun samePath(a: String, b: String): Boolean = segments(a) == segments(b)
+
+    private fun segments(path: String): List<String> = path.split('/').filter(String::isNotEmpty)
+
     private suspend fun requireSignIn(request: HttpRequest): HttpResponse {
         // Browsers accept HTML when they open a page. Scripts need a status, not a login page.
-        val opensPage = request.headers.getAll(HttpHeader.ACCEPT).any { it.contains("text/html", ignoreCase = true) }
-        if (!opensPage) return HttpResponse.status(HttpStatus.UNAUTHORIZED)
+        if (!acceptsHtml(request.headers.getAll(HttpHeader.ACCEPT))) return HttpResponse.status(HttpStatus.UNAUTHORIZED)
         val target = request.pathAndQuery()
         if (request.method == HttpMethod.GET && isLocalTarget(target)) currentSession()[TARGET_KEY] = target
         return seeOther(properties.loginPage)
@@ -163,6 +167,13 @@ public class FormLoginRouteAccess(
     private companion object {
         const val TARGET_KEY = "org.vaxcer.security.form-login.target"
     }
+}
+
+/** True if a `text/html` range has a quality above 0 (RFC 9110 12.4.2). Ignores wildcards, because scripts send them by default. */
+internal fun acceptsHtml(accept: List<String>): Boolean = accept.flatMap { it.split(',') }.any { range ->
+    val parts = range.split(';').map(String::trim)
+    val weight = parts.drop(1).firstOrNull { it.startsWith("q=", ignoreCase = true) }?.drop(2)
+    parts.first().equals("text/html", ignoreCase = true) && (weight == null || (weight.toDoubleOrNull() ?: 0.0) > 0)
 }
 
 /** True for a path on this origin. Browsers read `//host` and `/\host` as another host. */
