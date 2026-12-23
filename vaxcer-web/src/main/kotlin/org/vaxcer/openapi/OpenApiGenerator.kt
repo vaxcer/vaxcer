@@ -28,6 +28,7 @@ import org.vaxcer.web.http.statusAllowsBody
 import org.vaxcer.web.json.JsonCodec
 import org.vaxcer.web.json.defaultJsonMapper
 import org.vaxcer.web.mvc.HandlerInfo
+import org.vaxcer.web.mvc.substitute
 import org.vaxcer.web.routing.ApiVersionConfig
 import org.vaxcer.web.routing.Route
 import org.vaxcer.web.template.View
@@ -60,17 +61,13 @@ import java.util.UUID
 import kotlin.reflect.KClass
 import kotlin.reflect.KParameter
 import kotlin.reflect.KType
-import kotlin.reflect.KTypeParameter
-import kotlin.reflect.KTypeProjection
 import kotlin.reflect.KVisibility
-import kotlin.reflect.full.createType
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.findAnnotations
 import kotlin.reflect.full.isSubclassOf
 import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.full.starProjectedType
-import kotlin.reflect.full.withNullability
 import kotlin.reflect.jvm.javaField
 
 /**
@@ -522,20 +519,6 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
     private fun valueSchema(type: KType): Map<String, Any?> =
         if (type.isMarkedNullable) nullable(schema(type)) else schema(type)
 
-    private fun substitute(type: KType, bindings: Map<KTypeParameter, KType?>): KType {
-        if (bindings.isEmpty()) return type
-        val classifier = type.classifier ?: return type
-        if (classifier is KTypeParameter) {
-            val bound = bindings[classifier] ?: return type
-            return if (type.isMarkedNullable) bound.withNullability(true) else bound
-        }
-        val arguments = type.arguments.map { projection ->
-            val argument = projection.type ?: return@map projection
-            KTypeProjection(projection.variance, substitute(argument, bindings))
-        }
-        return if (arguments == type.arguments) type else classifier.createType(arguments, type.isMarkedNullable, type.annotations)
-    }
-
     private fun component(classifier: KClass<*>, arguments: List<KType?>): String {
         val key = classifier.qualifiedName + arguments.joinToString(",", "<", ">") { it.toString() }
         componentNames[key]?.let { return it }
@@ -561,13 +544,13 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             val setter = setters.find { it.internalName == property.name }
             if (setter != null && setter.outputName == null) continue
             val jsonName = setter?.outputName ?: annotations.filterIsInstance<JsonProperty>().firstOrNull()?.value?.takeIf { it.isNotEmpty() } ?: property.name
-            val propertyType = substitute(property.returnType, bindings)
+            val propertyType = property.returnType.substitute(bindings)
             val output = propertySchema(propertyType, annotations)
             properties[jsonName] = if (setter != null && setter.name != jsonName) output + ("readOnly" to true) else output
             if (!propertyType.isMarkedNullable && constructorParameter?.isOptional != true && (setter == null || constructorParameter != null)) required += jsonName
         }
         for (setter in setters) {
-            val type = substitute(setter.type, bindings)
+            val type = setter.type.substitute(bindings)
             val input = propertySchema(type, setter.annotations, setter.acceptsNull ?: type.isMarkedNullable)
             val output = properties[setter.name]
             properties[setter.name] = when {

@@ -6,6 +6,19 @@ description: Read and write JSON bodies, configure the Jackson mapper, and handl
 
 To read a JSON request in a controller, annotate a data class parameter with `@RequestBody`. Return a data class instance from the handler to send a JSON response.
 
+### Null values {#null-values}
+
+The Kotlin type decides whether a body can contain null. For a null in a non-nullable position, the server returns 400 with its path and does not call the handler. This rule includes type arguments. The server checks them after decoding, so the check also covers a custom `JsonCodec`.
+
+For an [NDJSON request](./streaming), the server checks each line while the handler collects the `Flow`. The handler has already started and can process the records before the invalid line.
+
+| Parameter type | Body | Result |
+|---|---|---|
+| `List<String>` | `[null]` | 400, error at `[0]` |
+| `List<String?>` | `[null]` | The handler receives the null |
+
+The server checks the declared types. It does not check type arguments in properties that only a polymorphic subtype declares.
+
 ## Read JSON nodes {#json-nodes}
 
 To read JSON without a data class, declare `@RequestBody body: ObjectNode` for an object or `@RequestBody body: ArrayNode` for an array. Both types are in `tools.jackson.databind.node`. Use `tools.jackson.databind.JsonNode` if the body can also be a scalar, such as a string or a number. Return the node directly to send it as JSON.

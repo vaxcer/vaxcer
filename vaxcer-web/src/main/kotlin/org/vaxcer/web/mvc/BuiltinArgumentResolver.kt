@@ -45,6 +45,7 @@ internal class BuiltinArgumentResolver(
     private val codec: JsonCodec,
     private val bodyReaders: List<MessageBodyReader> = emptyList(),
 ) {
+    private val nullChecks = NullChecks()
 
     /** [consumes] lists the media types from `@Consumes`. An empty list keeps the default for the body type. */
     fun binderFor(parameter: MethodParameter, consumes: List<String> = emptyList()): ArgumentBinder? {
@@ -232,11 +233,12 @@ internal class BuiltinArgumentResolver(
             ByteArray::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "request body") else it.body }
         }
         val javaType = parameter.type.javaType
+        val nullCheck = nullChecks.forType(parameter.type)
         return ArgumentBinder { request ->
             if (request.body.isEmpty()) return@ArgumentBinder missing(parameter, "request body")
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && !JsonCodec.isJson(contentType)) unsupported(contentType)
-            codec.read(request.body, javaType)
+            codec.read(request.body, javaType)?.also { nullCheck?.verify(it) }
                 ?: if (parameter.isNullable) null else throw BindingException("Request body is required")
         }
     }
@@ -262,6 +264,7 @@ internal class BuiltinArgumentResolver(
         if (elementClass == String::class) return ArgumentBinder { request -> lines(streamOf(request)).map { it.toString(Charsets.UTF_8) } }
 
         val javaType = element.javaType
+        val nullCheck = nullChecks.forType(element)
         return ArgumentBinder { request ->
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && !isNdjson(contentType)) {
@@ -271,7 +274,7 @@ internal class BuiltinArgumentResolver(
             lines(streamOf(request)).map { bytes ->
                 line++
                 try {
-                    codec.read(bytes, javaType)
+                    codec.read(bytes, javaType)?.also { nullCheck?.verify(it) }
                 } catch (e: BindingException) {
                     throw BindingException("Request body line $line: ${e.message}", e)
                 } ?: throw BindingException("Null JSON value on request body line $line")
