@@ -186,7 +186,7 @@ The default status is 200. Use `@ResponseStatus(status = StandardHttpStatus.CREA
 
 Responses with status 1xx, 204, 205, or 304 have no body. `HttpResponse` discards any bytes or stream you supply for these statuses. The server removes `Content-Length` from 1xx and 204 responses and sets it to `0` for 205 responses.
 
-A 1xx status marks an interim response that precedes the final response, so it cannot complete a request. If `@ResponseStatus` declares a 1xx status such as 103, the application fails to start. If a handler returns a 1xx status at runtime, the server responds with 500. The exception is 101 for a [WebSocket upgrade](./websocket).
+A 1xx status marks an interim response that precedes the final response, so it cannot complete a request. If `@ResponseStatus` declares a 1xx status such as 103, the application fails to start. If a handler returns a 1xx status at runtime, the server passes the failure to the registered [`ErrorHandler`](./errors). The default error handler responds with 500. The exception is 101 for a [WebSocket upgrade](./websocket).
 
 The server omits `Content-Length` by default on a 304. If you set it on a 304, use the number of bytes the same request would have received in a 200 response. [RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
 
