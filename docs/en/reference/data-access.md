@@ -315,16 +315,48 @@ In this example, `accounts.id` is the primary key. If either account is missing,
 
 - Clients that use the same `Database` pool share one connection inside the block. Functions called from the block participate in the transaction.
 - If an exception escapes the block, vaxcer rolls back the transaction and propagates the exception to the caller.
-- If the calling coroutine is cancelled during the commit, vaxcer waits for the commit to finish and then releases the connection. It does not roll back a successful commit. vaxcer sets no time limit on this wait.
+- If the calling coroutine is cancelled during the commit, vaxcer waits for the commit to finish and then releases the connection. It does not roll back a successful commit. By default, this wait has no time limit. [Limit the commit wait](#commit-timeout)
 - Transactions opened on other pools commit or roll back independently.
 - Set the isolation level and read-only flag as in `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`. On H2 and SQL Server, the read-only flag does not prevent writes.
 - Run queries sequentially on the transaction's connection. Avoid running them concurrently from multiple coroutines.
+
+### Limit the commit wait {#commit-timeout}
+
+A commit can stall when the database or network stops responding. To limit the wait, set `commit-timeout`. The limit is off by default.
+
+```toml
+[vaxcer.data.datasource]
+commit-timeout = "10s"
+```
+
+The timer covers only the commit. It does not include the time to acquire a connection or run the block. If the database does not respond in time, `db.transactional` throws `UnknownCommitOutcomeException`. The database may or may not have saved the changes. vaxcer does not roll back, and it discards the pooled connection. If the driver reports a commit error before the limit, that error reaches the caller unchanged.
+
+Running the block again can apply the changes twice. Save a unique business key in the transaction and look it up before you retry. In this example, `orders.request_id` has a `UNIQUE` constraint.
+
+```kotlin
+suspend fun place(requestId: String, item: String) {
+    try {
+        db.transactional {
+            db.sql("insert into orders (request_id, item) values (:requestId, :item)")
+                .bind("requestId", requestId).bind("item", item).execute()
+        }
+    } catch (e: UnknownCommitOutcomeException) {
+        val saved = db.sql("select count(*) from orders where request_id = :requestId")
+            .bind("requestId", requestId).mapTo<Long>().one()
+        if (saved == 0L) throw e
+    }
+}
+```
+
+If the row exists, the commit succeeded. If it is missing, the commit may still finish later. Retry with the same key so that the `UNIQUE` constraint rejects a duplicate.
+
+The setting applies to commits that `DatabaseClient` makes. It does not apply to transactions owned by Exposed, Komapper, MongoDB, or the caller of `withTransactionConnection`.
 
 ### After-commit event listeners {#after-commit-listeners}
 
 [`AFTER_COMMIT` listeners](../guide/di#after-commit) for events published in a `db.transactional` block start right after the commit. `transactional` returns the connection to the pool, waits for the listeners to finish, and then returns its result. When the listeners start, the connection has not been returned yet.
 
-- After a rollback or a failed commit, the listeners do not run.
+- After a rollback, a failed commit, or a [commit timeout](#commit-timeout), the listeners do not run.
 - Events published in a `transactional` call that joins an outer transaction run when the outer transaction commits. This also applies when the call joins the outer transaction again from inside a transaction on another pool.
 - If you open a transaction on another pool inside the block, events published in it run when that inner transaction commits.
 - Listeners join no transaction. Even while an outer adapter transaction is open, `db.transactional` and `adapter.transaction` in a listener open a new transaction.
@@ -340,7 +372,7 @@ Outside a transaction, use the callback's `connection` for all operations that r
 
 Use `db.sql(connection, sql)` for named or indexed bindings and result mapping on the borrowed session. It leaves commit, rollback, and close to the owner. Execute queries sequentially and consume each result before the callback returns.
 
-To commit a snapshot one page at a time while holding a session lock, call `db.transactional(connection) { … }` for each page inside `withConnection`. Start with an auto-commit connection. Each call commits on success or rolls back on failure. If cancellation arrives during a commit, the call waits for the driver to finish. The connection stays open for the next page. A nested call on the same bound connection joins the current transaction.
+To commit a snapshot one page at a time while holding a session lock, call `db.transactional(connection) { … }` for each page inside `withConnection`. Start with an auto-commit connection. Each call commits on success or rolls back on failure. If cancellation arrives during a commit, the call waits for the driver to finish. The connection stays open for the next page. After an `UnknownCommitOutcomeException`, stop using the connection. vaxcer discards it when the `withConnection` block ends. If you opened the connection yourself, discard it yourself. A nested call on the same bound connection joins the current transaction.
 
 If an external data library accepts an existing R2DBC connection, pass it the connection obtained from `withConnection` inside `db.transactional`. It must finish its work on that connection and leave the commit and connection release to vaxcer. If the library opens its own connection from the pool, its work runs in a separate transaction.
 

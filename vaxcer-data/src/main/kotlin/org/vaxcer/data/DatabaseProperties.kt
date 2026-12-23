@@ -24,7 +24,15 @@ public data class DatabaseProperties(
     val pool: PoolProperties = PoolProperties(),
     /** Checks the connection on startup and aborts startup if the check fails. */
     val failFast: Boolean = true,
+    /** Maximum time [DatabaseClient] waits for a commit acknowledgment. If omitted, the wait has no limit. */
+    val commitTimeout: Duration? = null,
 ) {
+    init {
+        require(commitTimeout == null || commitTimeout.isPositive() && commitTimeout.isFinite()) {
+            "vaxcer.data.datasource.commit-timeout must be positive and finite"
+        }
+    }
+
     /** Parses the datasource URL and applies the configured username and password over URL credentials. */
     public fun connectionOptions(): ConnectionFactoryOptions {
         val normalized = if (url.startsWith("jdbc:")) "r2dbc:" + url.removePrefix("jdbc:") else url

@@ -4,20 +4,28 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.ConnectionFactories
 import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.ConnectionFactoryMetadata
 import io.r2dbc.spi.ConnectionFactoryOptions
 import io.r2dbc.spi.TransactionDefinition
+import io.r2dbc.spi.Wrapped
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import org.reactivestreams.Publisher
 import reactor.core.publisher.Mono
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class DatabaseTest {
     private val events = mutableListOf<String>()
@@ -58,6 +66,56 @@ class DatabaseTest {
             val expected = if ("oracle" in url) listOf("auto-commit", "begin", "rollback", "auto-commit") else listOf("begin", "rollback")
             assertEquals(expected, events)
         }
+    }
+
+    @Test
+    @Timeout(10)
+    fun `when a commit times out then the pool never reuses the physical connection`() = runBlocking {
+        val calls: List<suspend DatabaseClient.() -> Unit> = listOf(
+            { assertFailsWith<UnknownCommitOutcomeException> { transactional { } } },
+            { withConnection { session -> assertFailsWith<UnknownCommitOutcomeException> { transactional(session) { } } } },
+        )
+        for (call in calls) {
+            val stalled = physicalConnection {
+                every { commitTransaction() } returns Mono.never()
+                every { close() } returns Mono.never()
+            }
+            val healthy = physicalConnection()
+            // The pool calls create() once and subscribes to the result for each new connection.
+            val connections = ArrayDeque(listOf(stalled, healthy))
+            val factory = mockk<ConnectionFactory> {
+                every { create() } returns Mono.fromCallable { connections.removeFirst() }
+                every { metadata } returns ConnectionFactoryMetadata { "test" }
+            }
+            every { ConnectionFactories.find(any<ConnectionFactoryOptions>()) } returns factory
+            val pool = PoolProperties(initialSize = 0, maxSize = 1)
+            Database(DatabaseProperties("r2dbc:postgresql://db/app", pool = pool, commitTimeout = 10.milliseconds)).use { database ->
+                val client = DatabaseClient(database)
+                client.call()
+                repeat(2) {
+                    client.withConnection { assertSame(healthy, (it as Wrapped<*>).unwrap()) }
+                }
+            }
+            verify(exactly = 1) { stalled.close() }
+            verify(exactly = 0) { stalled.rollbackTransaction() }
+        }
+    }
+
+    private fun physicalConnection(configure: Connection.() -> Unit = {}) = mockk<Connection> {
+        every { validate(any()) } returns Mono.just(true)
+        every { isAutoCommit } returns true
+        every { beginTransaction(any<TransactionDefinition>()) } returns Mono.empty()
+        every { close() } returns Mono.empty()
+        configure()
+    }
+
+    @Test
+    fun `when the commit timeout is not positive and finite then the properties reject it`() {
+        val url = "r2dbc:postgresql://db/app"
+        for (timeout in listOf(Duration.ZERO, (-1).seconds, Duration.INFINITE)) {
+            assertFailsWith<IllegalArgumentException> { DatabaseProperties(url, commitTimeout = timeout) }
+        }
+        assertNull(DatabaseProperties(url).commitTimeout)
     }
 
     @Test

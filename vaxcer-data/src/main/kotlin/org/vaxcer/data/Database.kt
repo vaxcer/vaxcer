@@ -7,6 +7,7 @@ import io.r2dbc.spi.ConnectionFactories
 import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.ConnectionFactoryOptions
 import io.r2dbc.spi.ValidationDepth
+import io.r2dbc.spi.Wrapped
 import org.vaxcer.core.ConnectionPoolObserver
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.reactor.ReactorContext
@@ -16,6 +17,8 @@ import reactor.core.publisher.BaseSubscriber
 import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import reactor.util.context.Context
+import java.lang.ref.WeakReference
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.resumeWithException
 import kotlin.time.toJavaDuration
 
@@ -26,6 +29,7 @@ public class Database internal constructor(properties: DatabaseProperties, obser
     public val dialect: Dialect
     public val connectionFactory: ConnectionFactory
     private val pool: ConnectionPool
+    internal val commitTimeout = properties.commitTimeout
 
     /** URL for logs that identifies only the connection target. */
     public val displayUrl: String
@@ -54,6 +58,8 @@ public class Database internal constructor(properties: DatabaseProperties, obser
             .maxIdleTime(pool.maxIdleTime.toJavaDuration())
             .maxAcquireTime(pool.maxAcquireTime.toJavaDuration())
             .apply { pool.validationQuery?.let { validationQuery(it) } }
+            // The pool destroys the connection if this function throws. An error signal would let it continue with the release.
+            .preRelease { check(!it.isAbandoned()) { "The commit outcome is unknown" }; Mono.empty() }
             .apply {
                 // The Oracle driver leaves auto-commit off after a transaction ends. A later single write would stay uncommitted.
                 // Restore it on allocation because preRelease runs before the pool rolls back an open transaction.
@@ -90,6 +96,17 @@ public class Database internal constructor(properties: DatabaseProperties, obser
  */
 internal suspend fun Database.validateConnection(): Boolean =
     Mono.usingWhen(connectionFactory.create(), { Mono.from(it.validate(ValidationDepth.REMOTE)) }, Connection::close).awaitSingle()
+
+/** Connections with an unacknowledged commit. Includes wrapped connections because the pool releases the physical one. */
+private val abandonedConnections = CopyOnWriteArrayList<WeakReference<Any>>()
+
+/** Keeps this connection out of the pool after its owner releases it. */
+internal fun Connection.abandon() {
+    abandonedConnections.removeIf { it.get() == null }
+    generateSequence<Any>(this) { (it as? Wrapped<*>)?.unwrap() }.forEach { abandonedConnections += WeakReference(it) }
+}
+
+internal fun Connection.isAbandoned(): Boolean = abandonedConnections.any { it.get() === this }
 
 /** Transfers a pooled connection to the caller, or returns it to the pool if cancellation wins the handoff. */
 internal suspend fun ConnectionFactory.borrowConnection(): Connection = suspendCancellableCoroutine { waiting ->

@@ -161,6 +161,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.data.datasource.username` | 없음 | DB 연결에 사용할 사용자 이름 |
 | `vaxcer.data.datasource.password` | 없음 | DB 연결에 사용할 비밀번호 |
 | `vaxcer.data.datasource.fail-fast` | `true` | 시작할 때 데이터베이스 연결을 확인하고 실패하면 애플리케이션 시작을 중단 |
+| `vaxcer.data.datasource.commit-timeout` | 없음 | `DatabaseClient`가 커밋 응답을 기다리는 최대 시간. 0보다 큰 유한한 값이어야 합니다. 생략하면 제한 없이 기다립니다. [시간 초과 처리](./data-access#commit-timeout) |
 | `vaxcer.data.datasource.pool.initial-size` | `2` | 풀의 초기 연결 수 |
 | `vaxcer.data.datasource.pool.max-size` | `10` | 풀이 열 수 있는 최대 연결 수 |
 | `vaxcer.data.datasource.pool.max-idle-time` | `30m` | 사용하지 않는 연결을 풀에 유지하는 최대 시간 |

@@ -315,16 +315,48 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 
 - 같은 `Database` 풀을 쓰는 클라이언트는 블록 안에서 연결 하나를 공유합니다. 블록에서 호출한 함수에도 트랜잭션이 이어집니다.
 - 블록 밖으로 예외가 전파되면 트랜잭션을 롤백하고 호출한 쪽에 예외를 전달합니다.
-- 커밋 도중 호출한 코루틴이 취소되면 커밋이 끝날 때까지 기다린 뒤 연결을 반환합니다. 성공한 커밋은 롤백하지 않습니다. 프레임워크는 이 대기 시간을 제한하지 않습니다.
+- 커밋 도중 호출한 코루틴이 취소되면 커밋이 끝날 때까지 기다린 뒤 연결을 반환합니다. 성공한 커밋은 롤백하지 않습니다. 기본 설정에서는 대기 시간에 제한이 없습니다. [커밋 대기 시간 제한](#commit-timeout)
 - 다른 풀에서 연 트랜잭션은 독립적으로 커밋하거나 롤백합니다.
 - 격리 수준과 읽기 전용 여부는 `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`처럼 지정합니다. H2와 SQL Server에서는 읽기 전용으로 지정해도 쓰기를 막지 않습니다.
 - 한 트랜잭션의 쿼리는 같은 연결에서 순서대로 실행하세요. 여러 코루틴에서 동시에 실행하지 마세요.
+
+### 커밋 대기 시간 제한 {#commit-timeout}
+
+DB나 네트워크가 응답하지 않으면 커밋이 끝나지 않을 수 있습니다. 대기 시간을 제한하려면 `commit-timeout`을 설정하세요. 기본값은 제한 없음입니다.
+
+```toml
+[vaxcer.data.datasource]
+commit-timeout = "10s"
+```
+
+이 시간은 커밋에만 적용합니다. 연결을 얻거나 블록을 실행하는 시간은 포함하지 않습니다. DB가 제한 시간 안에 응답하지 않으면 `db.transactional`이 `UnknownCommitOutcomeException`을 던집니다. 이때 변경 사항이 저장됐는지는 알 수 없습니다. Vaxcer는 롤백하지 않고, 풀에서 빌린 연결을 폐기합니다. 제한 시간 전에 드라이버가 커밋 오류를 보고하면 그 오류를 그대로 전달합니다.
+
+블록을 다시 실행하면 변경 사항이 두 번 반영될 수 있습니다. 트랜잭션에서 고유한 업무 키를 함께 저장하고, 재시도하기 전에 그 키를 조회하세요. 다음 예제의 `orders.request_id`에는 `UNIQUE` 제약 조건이 있습니다.
+
+```kotlin
+suspend fun place(requestId: String, item: String) {
+    try {
+        db.transactional {
+            db.sql("insert into orders (request_id, item) values (:requestId, :item)")
+                .bind("requestId", requestId).bind("item", item).execute()
+        }
+    } catch (e: UnknownCommitOutcomeException) {
+        val saved = db.sql("select count(*) from orders where request_id = :requestId")
+            .bind("requestId", requestId).mapTo<Long>().one()
+        if (saved == 0L) throw e
+    }
+}
+```
+
+행이 있으면 커밋이 성공한 것입니다. 행이 없어도 커밋이 나중에 끝날 수 있습니다. 같은 키로 재시도하면 `UNIQUE` 제약 조건이 중복 저장을 막습니다.
+
+이 설정은 `DatabaseClient`가 실행하는 커밋에 적용됩니다. Exposed, Komapper, MongoDB, `withTransactionConnection`을 호출한 쪽이 소유한 트랜잭션에는 적용되지 않습니다.
 
 ### 커밋 후 이벤트 리스너 {#after-commit-listeners}
 
 `db.transactional` 블록에서 발행한 이벤트의 [`AFTER_COMMIT` 리스너](../guide/di#after-commit)는 커밋 직후에 시작합니다. `transactional`은 연결을 반환한 뒤 리스너가 끝날 때까지 기다리고 결과를 반환합니다. 리스너가 시작할 때는 아직 연결을 반환하기 전입니다.
 
-- 롤백하거나 커밋이 실패하면 리스너를 실행하지 않습니다.
+- 롤백하거나 커밋이 실패하거나 [커밋 대기 시간을 넘기면](#commit-timeout) 리스너를 실행하지 않습니다.
 - 바깥 트랜잭션에 합류한 `transactional`에서 발행한 이벤트는 바깥 트랜잭션이 커밋할 때 실행합니다. 다른 풀의 트랜잭션 안에서 바깥 트랜잭션에 다시 합류해도 같습니다.
 - 다른 풀의 트랜잭션을 안에서 열면, 그 안에서 발행한 이벤트는 안쪽 트랜잭션이 커밋할 때 실행합니다.
 - 리스너는 어느 트랜잭션도 이어받지 않습니다. 바깥에 어댑터 트랜잭션이 열려 있어도 리스너 안의 `db.transactional`과 `adapter.transaction`은 새 트랜잭션을 엽니다.
@@ -340,7 +372,7 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 
 빌린 세션에서 이름·위치 바인딩과 결과 매핑을 쓰려면 `db.sql(connection, sql)`을 호출하세요. 커밋, 롤백, 연결 반환은 소유자가 담당합니다. 쿼리를 순서대로 실행하고 콜백이 끝나기 전에 결과를 수집하세요.
 
-세션 잠금을 유지하면서 스냅샷을 한 페이지씩 커밋하려면 `withConnection` 안에서 페이지마다 `db.transactional(connection) { … }`을 호출하세요. 처음에는 자동 커밋 상태인 연결을 전달하세요. 각 호출은 성공하면 커밋하고 실패하면 롤백합니다. 커밋 도중 코루틴이 취소되면 드라이버가 커밋을 마칠 때까지 기다립니다. 다음 페이지에서도 같은 연결을 사용할 수 있습니다. 이미 이 연결에서 실행 중인 Vaxcer 트랜잭션이 있으면 그 트랜잭션에 참여합니다.
+세션 잠금을 유지하면서 스냅샷을 한 페이지씩 커밋하려면 `withConnection` 안에서 페이지마다 `db.transactional(connection) { … }`을 호출하세요. 처음에는 자동 커밋 상태인 연결을 전달하세요. 각 호출은 성공하면 커밋하고 실패하면 롤백합니다. 커밋 도중 코루틴이 취소되면 드라이버가 커밋을 마칠 때까지 기다립니다. 다음 페이지에서도 같은 연결을 사용할 수 있습니다. `UnknownCommitOutcomeException`이 발생하면 그 연결을 더 사용하지 마세요. `withConnection` 블록이 끝나면 Vaxcer가 연결을 폐기합니다. 직접 연 연결은 직접 폐기하세요. 이미 이 연결에서 실행 중인 Vaxcer 트랜잭션이 있으면 그 트랜잭션에 참여합니다.
 
 외부 데이터 접근 라이브러리가 기존 R2DBC 연결을 받아 사용할 수 있다면, `db.transactional` 안에서 `withConnection`으로 받은 연결을 전달하세요. 외부 라이브러리도 그 연결에서 작업을 끝내고 커밋과 연결 반환을 Vaxcer에 맡겨야 합니다. 외부 라이브러리가 풀에서 새 연결을 열면 별도 트랜잭션으로 실행됩니다.
 

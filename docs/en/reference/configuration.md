@@ -161,6 +161,7 @@ Set connection details only for modules your application uses. Use these names w
 | `vaxcer.data.datasource.username` | None | Database username |
 | `vaxcer.data.datasource.password` | None | Database password |
 | `vaxcer.data.datasource.fail-fast` | `true` | Check the database connection at startup and stop startup if the check fails |
+| `vaxcer.data.datasource.commit-timeout` | None | Maximum time `DatabaseClient` waits for a commit response. Must be positive and finite. If omitted, the wait has no limit. [Handle a timeout](./data-access#commit-timeout) |
 | `vaxcer.data.datasource.pool.initial-size` | `2` | Initial number of connections in the pool |
 | `vaxcer.data.datasource.pool.max-size` | `10` | Maximum number of open connections in the pool |
 | `vaxcer.data.datasource.pool.max-idle-time` | `30m` | Maximum time to retain an idle connection |
