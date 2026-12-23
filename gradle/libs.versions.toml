@@ -20,6 +20,7 @@ komapper = "7.0.0"
 lettuce = "7.9.0.RELEASE"
 mongodb = "5.17.0"
 jackson = "3.3.0"
+serialization = "1.13.0"
 graphql-java = "26.2"
 jakarta-el = "6.0.1"
 jakarta-validation = "3.1.1"
@@ -83,7 +84,7 @@ coroutines-reactive = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-react
 tomlj = { module = "org.tomlj:tomlj", version.ref = "tomlj" }
 classgraph = { module = "io.github.classgraph:classgraph", version.ref = "classgraph" }
 jackson-bom = { module = "tools.jackson:jackson-bom", version.ref = "jackson" }
-jackson-core = { module = "tools.jackson.core:jackson-core" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 jackson-databind = { module = "tools.jackson.core:jackson-databind" }
 jackson-dataformat-cbor = { module = "tools.jackson.dataformat:jackson-dataformat-cbor" }
 jackson-dataformat-csv = { module = "tools.jackson.dataformat:jackson-dataformat-csv" }
@@ -123,4 +124,5 @@ junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 
 [plugins]
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 graalvm-native = { id = "org.graalvm.buildtools.native", version.ref = "graalvm-buildtools" }

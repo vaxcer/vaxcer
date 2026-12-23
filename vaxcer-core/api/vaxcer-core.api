@@ -411,6 +411,10 @@ public final class org/vaxcer/core/health/HealthStatus : java/lang/Enum {
 	public static fun values ()[Lorg/vaxcer/core/health/HealthStatus;
 }
 
+public final class org/vaxcer/core/json/DefaultJsonKt {
+	public static final fun defaultJson ()Lkotlinx/serialization/json/Json;
+}
+
 public final class org/vaxcer/core/pagination/PageRequest {
 	public fun <init> ()V
 	public fun <init> (JI)V
