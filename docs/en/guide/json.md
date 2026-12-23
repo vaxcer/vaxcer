@@ -10,6 +10,8 @@ To read a JSON request in a controller, annotate a data class parameter with `@R
 
 The Kotlin type decides whether a body can contain null. For a null in a non-nullable position, the server returns 400 with its path and does not call the handler. This rule includes type arguments. The server checks them after decoding, so the check also covers a custom `JsonCodec`.
 
+For an [NDJSON request](./streaming), the server checks each line while the handler collects the `Flow`. The handler has already started and can process the records before the invalid line.
+
 | Parameter type | Body | Result |
 |---|---|---|
 | `List<String>` | `[null]` | 400, error at `[0]` |
