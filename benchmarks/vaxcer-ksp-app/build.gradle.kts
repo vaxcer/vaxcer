@@ -1,4 +1,5 @@
 plugins {
+    alias(libs.plugins.kotlin.serialization)
     id("vaxcer.kotlin-app")
     id("com.google.devtools.ksp")
 }

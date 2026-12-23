@@ -1,4 +1,7 @@
-plugins { id("vaxcer.kotlin-app") }
+plugins {
+    alias(libs.plugins.kotlin.serialization)
+    id("vaxcer.kotlin-app")
+}
 dependencies {
     implementation(project(":vaxcer"))
 }
