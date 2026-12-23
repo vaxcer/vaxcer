@@ -82,7 +82,8 @@ public data class FormLoginProperties(
  * A browser that opens a protected page without a session goes to the login page, and back to that page after sign-in.
  * Other clients get `401 Unauthorized`.
  *
- * `runVaxcer` registers this policy when `vaxcer.form-login.enabled` is true. With the `vaxcer { }` builder, set `routeAccess`.
+ * `runVaxcer` registers this policy when `vaxcer.form-login.enabled` is true. With the `vaxcer { }` builder, set `routeAccess`,
+ * then call [register] and [afterRoutesRegistered] in the last `routes { }` block. The builder does not call them.
  */
 public class FormLoginRouteAccess(
     private val properties: FormLoginProperties,

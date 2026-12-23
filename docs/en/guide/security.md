@@ -350,7 +350,7 @@ To sign out, send a `POST` request with the CSRF token to `logout-path`. vaxcer 
 ### Sign-in behavior
 
 - If a browser opens a protected page without signing in, vaxcer redirects it to the login page. After sign-in, the browser returns to that page. vaxcer saves only targets on the same origin.
-- If the `Accept` header of the request does not contain `text/html`, vaxcer returns `401` without a redirect.
+- If the `Accept` header of the request does not contain `text/html` or rejects it with `q=0`, vaxcer returns `401` without a redirect.
 - After sign-in, vaxcer changes the session ID and discards the CSRF token in the session.
 - vaxcer checks a password hash even if the user does not exist, so that the response time does not show which users exist. Password checks run outside the event loop.
 
@@ -364,7 +364,23 @@ vaxcer does not limit failed sign-in attempts. Add a [rate limit](./rate-limitin
 | `default-target` | `/` | Where to go after sign-in if the user did not open a protected page first |
 | `routes` | None | Access policies by method and path |
 
-You cannot turn on `vaxcer.form-login` and `vaxcer.security` (JWT) together. To use both, register your own `RouteAccess` Vaxel. With the `vaxcer { }` builder, set `routeAccess = FormLoginRouteAccess(properties, users)` and add a `SessionFilter` and a `CsrfFilter`.
+You cannot turn on `vaxcer.form-login` and `vaxcer.security` (JWT) together. To use both, register your own `RouteAccess` Vaxel. With the `vaxcer { }` builder, set `routeAccess` and add a `SessionFilter` and a `CsrfFilter`. The builder does not add the sign-in and sign-out routes. Register them in the last `routes { }` block.
+
+```kotlin
+val policy = FormLoginRouteAccess(properties, users)
+
+vaxcer {
+    routeAccess = policy
+    filter(SessionFilter(SessionProperties(), InMemorySessionStore()))
+    filter(CsrfFilter(CsrfProperties()))
+    routes { get("/login") { loginPage() } }
+    // Keep this block last so that it checks the policies of every route.
+    routes {
+        policy.register(this)
+        policy.afterRoutesRegistered()
+    }
+}
+```
 
 ## Error responses
 

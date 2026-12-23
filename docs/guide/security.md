@@ -350,7 +350,7 @@ suspend fun login(@RequestParam error: String?): View =
 ### 로그인 동작
 
 - 로그인하지 않은 브라우저가 보호된 페이지를 열면 로그인 페이지로 이동합니다. 로그인하면 원래 페이지로 돌아갑니다. 같은 출처의 주소만 저장합니다.
-- 요청의 `Accept` 헤더에 `text/html`이 없으면 이동하지 않고 `401`을 반환합니다.
+- 요청의 `Accept` 헤더에 `text/html`이 없거나 `q=0`으로 거부하면 이동하지 않고 `401`을 반환합니다.
 - 로그인하면 세션 ID를 바꾸고 세션에 있던 CSRF 토큰을 버립니다.
 - 응답 시간으로 사용자가 있는지 알아낼 수 없도록, 사용자가 없어도 비밀번호 해시를 확인합니다. 비밀번호 확인은 이벤트 루프 밖에서 실행합니다.
 
@@ -364,7 +364,23 @@ suspend fun login(@RequestParam error: String?): View =
 | `default-target` | `/` | 보호된 페이지를 거치지 않고 로그인했을 때 이동할 경로 |
 | `routes` | 없음 | 메서드와 경로별 접근 정책 |
 
-`vaxcer.form-login`과 `vaxcer.security`(JWT)는 함께 켤 수 없습니다. 둘 다 사용하려면 `RouteAccess` Vaxel을 직접 등록하세요. `vaxcer { }` 빌더에서는 `routeAccess = FormLoginRouteAccess(properties, users)`를 지정하고 `SessionFilter`와 `CsrfFilter`를 추가하세요.
+`vaxcer.form-login`과 `vaxcer.security`(JWT)는 함께 켤 수 없습니다. 둘 다 사용하려면 `RouteAccess` Vaxel을 직접 등록하세요. `vaxcer { }` 빌더에서는 `routeAccess`를 지정하고 `SessionFilter`와 `CsrfFilter`를 추가하세요. 빌더는 로그인·로그아웃 라우트를 자동으로 등록하지 않으므로 마지막 `routes { }` 블록에서 등록하세요.
+
+```kotlin
+val policy = FormLoginRouteAccess(properties, users)
+
+vaxcer {
+    routeAccess = policy
+    filter(SessionFilter(SessionProperties(), InMemorySessionStore()))
+    filter(CsrfFilter(CsrfProperties()))
+    routes { get("/login") { loginPage() } }
+    // Keep this block last so that it checks the policies of every route.
+    routes {
+        policy.register(this)
+        policy.afterRoutesRegistered()
+    }
+}
+```
 
 ## 오류 응답
 
