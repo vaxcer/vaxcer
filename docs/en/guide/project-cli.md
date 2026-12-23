@@ -67,18 +67,6 @@ In another terminal, run `curl http://localhost:8080/hello` or open that address
 
 Start the project name with a letter. Use ASCII letters, digits, hyphens, and underscores. The CLI rejects reserved names such as `CON` and `nul` on every operating system. The default package is `com.example`. To change it, pass a dot-separated Kotlin package name to `--package`.
 
-## Change the log output {#logging}
-
-The generated `src/main/resources/logback.xml` prints `INFO` and higher, and `WARN` and higher from Netty. A line logged during a request includes the request ID.
-
-To see `DEBUG` messages from one logger, add a `logger` element. The generated file has a commented example for your base package. This one covers `com.example.orders` and its subpackages.
-
-```xml
-<logger name="com.example.orders" level="DEBUG"/>
-```
-
-Edit the `pattern` to change the output format. To use another logging library, [replace the SLF4J provider](./getting-started#replace-the-logging-provider) and delete this file.
-
 ## Select features
 
 Run `vaxcer features` to list features. Separate multiple features with commas.

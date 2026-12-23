@@ -57,6 +57,5 @@ class ProjectTest {
         assertTrue("DB_PASSWORD" in config)
         assertTrue("[vaxcer.openapi]" in config)
         assertFalse("redis" in config)
-        assertTrue("""<logger name="com.example.orders" level="DEBUG"/>""" in files.getValue("src/main/resources/logback.xml"))
     }
 }

@@ -38,7 +38,6 @@ internal fun Project.files(): Map<String, String> {
             }
         """.trimIndent(),
         "src/main/resources/application.toml" to configuration(),
-        "src/main/resources/logback.xml" to loggingConfiguration(),
         "README.md" to readme(),
     )
 }
@@ -114,23 +113,6 @@ private fun Project.configuration(): String = buildString {
     """.trimMargin())
 }
 
-/** The pattern omits the brackets when a line has no request ID, as during startup. */
-private fun Project.loggingConfiguration(): String = """
-    <configuration>
-        <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
-            <encoder>
-                <pattern>%d{HH:mm:ss.SSS} %-5level [%thread] %replace([%X{requestId}] ){'^\[\] ', ''}%logger{24} - %msg%n</pattern>
-            </encoder>
-        </appender>
-        <logger name="io.netty" level="WARN"/>
-        <!-- Uncomment to show DEBUG messages from your own code only. -->
-        <!-- <logger name="$packageName" level="DEBUG"/> -->
-        <root level="INFO">
-            <appender-ref ref="CONSOLE"/>
-        </root>
-    </configuration>
-""".trimIndent()
-
 private fun Project.readme(): String = buildString {
     appendLine("""
         # $name
@@ -142,7 +124,6 @@ private fun Project.readme(): String = buildString {
         The response is `{"message":"Hello, Vaxcer!"}`.
 
         Edit `src/main/resources/application.toml` to change the server configuration.
-        Edit `src/main/resources/logback.xml` to change log levels and the output format. To see DEBUG messages from your own code, uncomment the `$packageName` logger.
     """.trimIndent())
     appendLine()
     if (POSTGRES in features) appendLine("- Create the `app` database and user in PostgreSQL, set `DB_PASSWORD`, and uncomment the datasource section.")

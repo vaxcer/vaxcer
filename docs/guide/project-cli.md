@@ -67,18 +67,6 @@ Windows PowerShell에서는 마지막 줄 대신 `.\gradlew.bat run`을 실행�
 
 프로젝트 이름은 영문자로 시작하고 영문자, 숫자, 하이픈, 밑줄로 구성하세요. `CON`, `nul` 같은 예약 이름은 어느 운영체제에서도 사용할 수 없습니다. 기본 패키지는 `com.example`입니다. `--package`에는 점으로 구분한 Kotlin 패키지 이름을 지정하세요.
 
-## 로그 출력 바꾸기 {#logging}
-
-생성된 `src/main/resources/logback.xml`은 `INFO` 이상의 로그를 출력합니다. Netty 로그는 `WARN` 이상만 출력합니다. 요청을 처리하는 동안 남긴 로그에는 요청 ID가 붙습니다.
-
-로거 하나의 `DEBUG` 로그를 보려면 `logger` 요소를 추가하세요. 생성된 파일에는 기본 패키지용 예제가 주석으로 들어 있습니다. 다음 설정은 `com.example.orders`와 하위 패키지에 적용됩니다.
-
-```xml
-<logger name="com.example.orders" level="DEBUG"/>
-```
-
-출력 형식은 `pattern`에서 바꿀 수 있습니다. 다른 로깅 라이브러리를 사용하려면 [SLF4J 구현체를 교체](./getting-started#replace-the-logging-provider)하고 이 파일을 삭제하세요.
-
 ## 기능 선택하기
 
 `vaxcer features`로 기능 목록을 확인하세요. 여러 기능은 쉼표로 구분합니다.
