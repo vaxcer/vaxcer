@@ -35,6 +35,24 @@
       "allPublicMethods": true,
       "allDeclaredFields": true,
       "allPublicFields": true
+    },
+    {
+      "type": "org.vaxcer.data.GroupCount",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "type": "org.vaxcer.data.GroupCount$Companion",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "org.vaxcer.data.Page$Companion",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "org.vaxcer.data.Slice$Companion",
+      "allDeclaredMethods": true
     }
   ]
 }

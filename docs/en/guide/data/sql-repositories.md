@@ -58,6 +58,8 @@ Use `DatabaseClient` directly for `WITH` queries, other statement types, custom 
 
 Return the repository's `Flow` from a controller to [stream the response](../streaming) without building a list. Calling `findByUserId` only creates the flow. Each collection executes a new query.
 
+Apply the [serialization plugin](../json) to send each `Order` as JSON.
+
 ```kotlin
 package com.example
 
@@ -70,7 +72,9 @@ import org.vaxcer.web.annotation.PathVariable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class Order(val id: Long, val amount: Int)
 
 @Repository

@@ -202,15 +202,13 @@ val document = db.sql("select payload from events where id = :id")
 
 `whereJsonText`는 객체 키 경로에서 JSON 문자열을 비교합니다. 키와 검색값은 각각 바인딩됩니다. `listOf("a.b")`는 점을 포함하는 키 하나입니다. 숫자, JSON 리터럴 `null`, 누락된 키는 문자열과 일치하지 않습니다. 이 메서드는 PostgreSQL, MySQL, MariaDB에서 사용할 수 있습니다. 다른 DB를 쓰거나 배열 인덱스, DB 전용 JSON 연산자가 필요하면 SQL을 직접 작성하세요.
 
-Kotlin 데이터 클래스나 `List<Tag>` 같은 제네릭 타입을 매핑하려면 `vaxcer-data`의 Jackson 확장 함수를 사용하세요. `vaxcer`에는 Jackson이 포함되어 있습니다. `vaxcer-data`만 쓰는 프로젝트에서 이 함수를 사용하려면 Jackson Kotlin 모듈을 추가하세요.
+데이터 클래스나 `List<Tag>` 같은 제네릭 타입을 매핑하려면 `vaxcer-data`의 `kotlinx.serialization` 확장 함수를 사용하세요. `Tag`를 선언한 모듈에 [직렬화 플러그인](../guide/json)을 적용하세요. `tags` 열에만 JSON을 저장하므로 `Article`의 직렬화기는 필요 없습니다.
 
 ```kotlin
-implementation("tools.jackson.module:jackson-module-kotlin:3.3.0")
-```
-
-```kotlin
+import kotlinx.serialization.Serializable
 import org.vaxcer.data.json.json
 
+@Serializable
 data class Tag(val name: String)
 data class Article(val id: Long?, val tags: List<Tag>?)
 
@@ -219,9 +217,9 @@ val id = articles.insert(Article(null, listOf(Tag("release"))))
 val tags: List<Tag>? = articles.findById(id)?.tags
 ```
 
-앱의 `JsonMapper`를 쓰려면 `json(Article::tags, mapper)`로 전달하세요. 다른 직렬화기를 쓰려면 기본 데이터 모듈의 `json(property, encode, decode)`에 변환 함수를 전달하세요. 이 코덱은 해당 테이블의 삽입, 전체·부분 수정, 조회, `rowMapper`에 적용됩니다.
+`Json` 설정을 바꾸려면 `json(Article::tags, format)`의 두 번째 인자로 `Json` 인스턴스를 전달하세요. 다른 라이브러리를 쓰려면 `json(property, encode, decode)`에 변환 함수를 전달하세요. 이 변환은 삽입, 전체·부분 수정, 조회, `rowMapper`에 적용됩니다.
 
-객체 프로퍼티가 `null`을 허용하면 SQL `NULL`과 Jackson이 `null`로 읽은 JSON 문서 모두 Kotlin `null`이 됩니다. 두 값을 구분해야 하는 필드는 `SqlJson?`으로 선언하세요.
+객체 프로퍼티가 `null`을 허용하면 SQL `NULL`과 JSON `null` 모두 Kotlin `null`이 됩니다. 두 값을 구분해야 하는 필드는 `SqlJson?`으로 선언하세요.
 
 ## SQL로 조회 {#sql}
 

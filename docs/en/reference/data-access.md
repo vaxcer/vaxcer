@@ -202,15 +202,13 @@ val document = db.sql("select payload from events where id = :id")
 
 `whereJsonText` compares JSON strings at an object key path. The keys and the search value are bound separately. `listOf("a.b")` refers to one key containing a dot. Numbers, JSON `null`, and missing keys do not match a string. This method supports PostgreSQL, MySQL, and MariaDB. For other databases, array indexes, or database-specific JSON operators, write SQL directly.
 
-Use the Jackson extensions in `vaxcer-data` to map a Kotlin data class or a generic type such as `List<Tag>`. The `vaxcer` dependency includes Jackson. If you use `vaxcer-data` on its own, add the Jackson Kotlin module to use these extensions.
+Use the `kotlinx.serialization` extensions in `vaxcer-data` to map a data class or a generic type such as `List<Tag>`. Apply the [serialization plugin](../guide/json) in the module that declares `Tag`. Only the `tags` column holds JSON, so `Article` needs no serializer.
 
 ```kotlin
-implementation("tools.jackson.module:jackson-module-kotlin:3.3.0")
-```
-
-```kotlin
+import kotlinx.serialization.Serializable
 import org.vaxcer.data.json.json
 
+@Serializable
 data class Tag(val name: String)
 data class Article(val id: Long?, val tags: List<Tag>?)
 
@@ -219,9 +217,9 @@ val id = articles.insert(Article(null, listOf(Tag("release"))))
 val tags: List<Tag>? = articles.findById(id)?.tags
 ```
 
-Pass the application's `JsonMapper` to `json(Article::tags, mapper)`. For another serializer, supply conversion functions to `json(property, encode, decode)` in the core data module. The table uses this codec for inserts, full and partial updates, queries, and `rowMapper`.
+Pass a custom `Json` instance as the second argument to `json(Article::tags, format)`. To use another library, pass conversion functions to `json(property, encode, decode)`. These conversions apply to inserts, full and partial updates, queries, and `rowMapper`.
 
-For a nullable object property, both SQL `NULL` and a JSON document that Jackson reads as `null` become Kotlin `null`. Declare the field as `SqlJson?` if you need to distinguish them.
+For a nullable object property, both SQL `NULL` and JSON `null` become Kotlin `null`. Declare the field as `SqlJson?` if you need to distinguish them.
 
 ## Query with SQL {#sql}
 
