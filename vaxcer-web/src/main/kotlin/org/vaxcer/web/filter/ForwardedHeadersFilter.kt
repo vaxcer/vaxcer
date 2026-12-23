@@ -6,14 +6,20 @@ import org.vaxcer.web.http.HttpResponse
 import java.net.InetAddress
 
 /**
- * Applies `Forwarded` (RFC 7239) or `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-Port`
+ * Applies `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-Port`
  * to [HttpRequest.remoteAddress], [HttpRequest.scheme], and [HttpRequest.host].
+ * With [useForwarded], the filter reads only the `Forwarded` header (RFC 7239) instead.
+ * It never combines the two, because a proxy that sets one can pass on a value of the other that the client chose.
  *
  * The filter reads these headers only when the connection comes from an address in [trustedProxies].
  * It walks the forwarded addresses from the nearest proxy toward the client and takes the first address that is not trusted.
  * A client that connects directly cannot spoof its address.
  */
-public class ForwardedHeadersFilter(trustedProxies: List<String> = DEFAULT_TRUSTED_PROXIES) : WebFilter, Ordered {
+@OptIn(ExperimentalVersionOverloading::class)
+public class ForwardedHeadersFilter(
+    trustedProxies: List<String> = DEFAULT_TRUSTED_PROXIES,
+    @IntroducedAt("1.5.0") private val useForwarded: Boolean = false,
+) : WebFilter, Ordered {
     override val order: Int = Ordered.HIGHEST
 
     private val trusted: List<IpRange> = trustedProxies.map(IpRange::parse)
@@ -26,9 +32,8 @@ public class ForwardedHeadersFilter(trustedProxies: List<String> = DEFAULT_TRUST
         val peer = request.remoteAddress ?: return null
         if (!isTrusted(peer)) return null
 
-        val forwarded = request.headers.getAll("Forwarded")
-        val hops: List<Hop> = if (forwarded.isNotEmpty()) {
-            forwarded.flatMap { splitList(it) }.map(::parseElement)
+        val hops: List<Hop> = if (useForwarded) {
+            request.headers.getAll("Forwarded").flatMap { splitList(it) }.map(::parseElement)
         } else {
             val addresses = request.headers.getAll("X-Forwarded-For").flatMap { splitList(it) }
             val protos = request.headers.getAll("X-Forwarded-Proto").flatMap { splitList(it) }

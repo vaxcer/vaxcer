@@ -11,6 +11,7 @@ import kotlin.test.assertTrue
 
 class ForwardedHeadersFilterTest {
     private val filter = ForwardedHeadersFilter()
+    private val standardFilter = ForwardedHeadersFilter(useForwarded = true)
 
     private fun request(peer: String?, vararg headers: Pair<String, String>) = object : HttpRequest {
         override val method = HttpMethod.GET
@@ -44,12 +45,22 @@ class ForwardedHeadersFilterTest {
 
     @Test
     fun `when a Forwarded header quotes an IPv6 node then resolution extracts its address and origin`() {
-        val resolved = filter.resolve(
+        val resolved = standardFilter.resolve(
             request("::1", "Forwarded" to "for=\"[2001:db8::1]:4711\";proto=https;host=example.com, for=10.0.0.5:1234"),
         )!!
         assertEquals("2001:db8:0:0:0:0:0:1", resolved.remoteAddress)
         assertEquals("https", resolved.scheme)
         assertEquals("example.com", resolved.host)
+    }
+
+    @Test
+    fun `when a client adds the other kind of header then only the configured kind applies`() {
+        val both = request("127.0.0.1", "X-Forwarded-For" to "198.51.100.7", "Forwarded" to "for=203.0.113.9;proto=https;host=other.example")
+        val resolved = filter.resolve(both)!!
+        assertEquals(listOf("198.51.100.7", "http", "internal:8080"), listOf(resolved.remoteAddress, resolved.scheme, resolved.host))
+        assertEquals("203.0.113.9", standardFilter.resolve(both)!!.remoteAddress)
+        assertNull(filter.resolve(request("127.0.0.1", "Forwarded" to "for=203.0.113.9")))
+        assertNull(standardFilter.resolve(request("127.0.0.1", "X-Forwarded-For" to "198.51.100.7")))
     }
 
     @Test
@@ -63,7 +74,7 @@ class ForwardedHeadersFilterTest {
 
     @Test
     fun `when a forwarded node is obfuscated or named then resolution keeps the peer address`() {
-        assertEquals("127.0.0.1", filter.resolve(request("127.0.0.1", "Forwarded" to "for=_hidden;proto=https"))!!.remoteAddress)
+        assertEquals("127.0.0.1", standardFilter.resolve(request("127.0.0.1", "Forwarded" to "for=_hidden;proto=https"))!!.remoteAddress)
         assertEquals("127.0.0.1", filter.resolve(request("127.0.0.1", "X-Forwarded-For" to "localhost"))!!.remoteAddress)
     }
 

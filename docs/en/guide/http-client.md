@@ -79,7 +79,7 @@ class PaymentGateway(webClient: WebClient) {
 - `body<String>()` reads text, `body<ByteArray>()` reads bytes, and `body<Unit>()` discards the body. All three accept an empty body.
 - `bodyAsString()`, `body<String>()`, and `WebClientResponseException.body` use the `charset` in the response's `Content-Type` header. The client uses UTF-8 if the charset is missing, invalid, or unsupported.
 - When decoding JSON into a type such as `Item`, an empty body or a type mismatch raises `WebClientDecodingException`. If the body contains the JSON value `null`, `body<Item?>()` returns `null` and `body<Item>()` throws the exception. The same decoding rules apply to `retrieve<T>()` and declarative clients. A gateway can handle this exception with `@ExceptionHandler` and return 502.
-- `withBaseUrl` and `withHeader` return new clients that share the connection pool.
+- `withBaseUrl` and `withHeader` return new clients that share the connection pool. `withHeader` treats header names as case-insensitive. If you set the same header more than once, the last value wins.
 
 ## Read an NDJSON response as a stream {#ndjson}
 

@@ -79,7 +79,7 @@ class PaymentGateway(webClient: WebClient) {
 - `body<String>()`은 본문을 텍스트로, `body<ByteArray>()`는 바이트로 읽습니다. `body<Unit>()`은 본문을 버립니다. 세 타입 모두 빈 본문을 허용합니다.
 - `bodyAsString()`, `body<String>()`, `WebClientResponseException.body`는 응답의 `Content-Type`에 지정된 `charset`으로 본문을 읽습니다. 문자셋이 없거나 이름이 잘못됐거나 지원하지 않는 문자셋이면 UTF-8을 사용합니다.
 - `Item`처럼 JSON으로 읽는 타입은 본문이 비어 있거나 타입이 맞지 않으면 `WebClientDecodingException`이 발생합니다. 본문이 JSON 값 `null`이면 `body<Item?>()`은 `null`을 반환하고 `body<Item>()`은 예외를 던집니다. `retrieve<T>()`와 선언형 클라이언트도 같은 규칙을 따릅니다. 게이트웨이에서는 이 예외를 `@ExceptionHandler`로 처리해 502를 반환할 수 있습니다.
-- `withBaseUrl`, `withHeader`는 연결 풀을 공유하는 새 클라이언트를 돌려줍니다.
+- `withBaseUrl`, `withHeader`는 연결 풀을 공유하는 새 클라이언트를 돌려줍니다. `withHeader`는 헤더 이름의 대소문자를 구분하지 않습니다. 같은 이름으로 여러 번 설정하면 마지막 값이 적용됩니다.
 
 ## NDJSON 응답을 스트림으로 읽기 {#ndjson}
 

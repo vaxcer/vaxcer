@@ -7,7 +7,7 @@ import java.io.ByteArrayOutputStream
 internal fun isNdjson(contentType: String): Boolean =
     baseType(contentType) in NDJSON_TYPES
 
-private val NDJSON_TYPES = setOf("application/x-ndjson", "application/jsonl", "application/json-lines")
+internal val NDJSON_TYPES = setOf("application/x-ndjson", "application/jsonl", "application/json-lines")
 
 /** Splits UTF-8 byte chunks before decoding. Accepts LF, CRLF, and a final unterminated line. */
 internal fun Flow<ByteArray>.bodyLines(limit: Long, tooLarge: () -> Exception): Flow<ByteArray> = flow {

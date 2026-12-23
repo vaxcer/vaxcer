@@ -16,13 +16,15 @@ import org.vaxcer.web.annotation.RequestBody
 import org.vaxcer.web.annotation.RequestHeader
 import org.vaxcer.web.annotation.RequestParam
 import org.vaxcer.web.annotation.ResponseStatus
+import org.vaxcer.web.annotation.resolveName
+import org.vaxcer.web.annotation.resolveStatus
 import org.vaxcer.web.http.FilePart
 import org.vaxcer.web.http.HttpHeader
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.ResponseEntity
 import org.vaxcer.web.http.ServerSentEvent
-import org.vaxcer.web.http.StandardHttpStatus
+import org.vaxcer.web.http.statusAllowsBody
 import org.vaxcer.web.json.JsonCodec
 import org.vaxcer.web.json.defaultJsonMapper
 import org.vaxcer.web.mvc.HandlerInfo
@@ -115,6 +117,8 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
     private val binarySchema = if (isOpenApi32) emptyMap() else mapOf("type" to "string", "format" to "binary")
     private val schemas = sortedMapOf<String, Map<String, Any?>>()
     private val componentNames = HashMap<String, String>()
+    private val operationIds = HashSet<String>()
+    private val functionIds = HashSet<String>()
 
     /** Returns the document as maps and lists, ready for JSON serialization. [exclude] lists paths to leave out. */
     public fun generate(routes: List<Route>, exclude: Set<String> = emptySet()): Map<String, Any?> =
@@ -140,6 +144,9 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
     private fun baseDocument(routes: List<Route>, exclude: Set<String>): Map<String, Any?> {
         schemas.clear()
         componentNames.clear()
+        operationIds.clear()
+        functionIds.clear()
+        for (route in routes) if (route.pattern.raw !in exclude) route.handler.handlerInfo?.let { functionIds += functionId(it) }
         val paths = sortedMapOf<String, MutableMap<String, Any?>>()
         for (route in routes) {
             val path = route.pattern.raw
@@ -169,6 +176,8 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         }
     }
 
+    private fun functionId(handler: HandlerInfo): String = "${handler.controllerType.simpleName}.${handler.function.name}"
+
     private fun operation(route: Route): Map<String, Any?> {
         val handler = route.handler.handlerInfo
         val operation = linkedMapOf<String, Any?>()
@@ -181,7 +190,12 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             val requestBodyRef = documented?.requestBodyRef.orEmpty()
             documented?.summary?.takeIf { it.isNotEmpty() }?.let { operation["summary"] = it }
             documented?.description?.takeIf { it.isNotEmpty() }?.let { operation["description"] = it }
-            operation["operationId"] = "${handler.controllerType.simpleName}.${handler.function.name}"
+            // An overloaded function or one mapped to several HTTP methods needs a different ID for each operation.
+            // A numbered ID must not take the ID of another function, such as read_1.
+            val id = functionId(handler)
+            operation["operationId"] = if (operationIds.add(id)) id else {
+                generateSequence(1) { it + 1 }.map { "${id}_$it" }.first { it !in functionIds && operationIds.add(it) }
+            }
             operation["tags"] = documented?.tags?.takeIf { it.isNotEmpty() }?.toList() ?: listOf(handler.controllerType.simpleName)
             if (handler.function.annotations.any { it is Deprecated || it is java.lang.Deprecated }) operation["deprecated"] = true
             val form = linkedMapOf<String, Any?>()
@@ -205,8 +219,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                 } ?: parameter.findAnnotation<RequestParam>()?.let {
                     parameters += parameter(it.name.ifBlank { name }, "query", requiredQueryOrHeader(), parameterSchema(), doc)
                 } ?: parameter.findAnnotation<RequestHeader>()?.let {
-                    val header = if (it.header == HttpHeader.PARAMETER_NAME) it.name.ifBlank { headerName(name) } else it.header.fieldName
-                    parameters += parameter(header, "header", requiredQueryOrHeader(), parameterSchema(), doc)
+                    parameters += parameter(it.resolveName(name), "header", requiredQueryOrHeader(), parameterSchema(), doc)
                 } ?: parameter.findAnnotation<CookieValue>()?.let {
                     parameters += parameter(it.name.ifBlank { name }, "cookie", required, parameterSchema(), doc)
                 } ?: parameter.findAnnotation<FormField>()?.let {
@@ -333,9 +346,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             if (secured) addSecurityResponses(responses)
             return responses
         }
-        val status = handler.function.findAnnotation<ResponseStatus>()?.let {
-            if (it.status != StandardHttpStatus.FROM_CODE) it.status.httpStatus.code else it.code
-        } ?: 200
+        val status = handler.function.findAnnotation<ResponseStatus>()?.resolveStatus()?.code ?: 200
         if (hasInput) responses["400"] = mapOf("description" to "Invalid request")
         if (secured) addSecurityResponses(responses)
         val documented = handler.function.findAnnotations<ApiResponse>().associateBy { it.status.toString() }
@@ -371,6 +382,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                 if (header.required) put("required", true)
             }
         })
+        if (!statusAllowsBody(response.status)) return@buildMap
         val mediaTypes = linkedMapOf<String, ApiContent>()
         if (response.type != Unit::class || response.ref.isNotEmpty()) {
             mediaTypes["application/json"] = ApiContent("application/json", response.type, ref = response.ref)
@@ -417,8 +429,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
 
     /** Returns response content by media type, or null for an empty body. */
     private fun responseContent(handler: HandlerInfo, method: HttpMethod, status: Int): Map<String, Any?>? {
-        // RFC 9110 sends no content in a HEAD response or a 204 or 205 response.
-        if (method == HttpMethod.HEAD || status == 204 || status == 205) return null
+        if (method == HttpMethod.HEAD || !statusAllowsBody(status)) return null
         val type = handler.function.returnType
         val inferred = responseContent(type) ?: return null
         val produces = handler.findAnnotation<Produces>()?.value.orEmpty()
@@ -646,7 +657,5 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         )
         const val BEARER_SCHEME = "bearerAuth"
         val COLLECTIONS: Set<KClass<*>> = setOf(List::class, Collection::class, Iterable::class, Set::class)
-
-        fun headerName(name: String): String = name.replace(Regex("([a-z0-9])([A-Z])"), "$1-$2").lowercase()
     }
 }

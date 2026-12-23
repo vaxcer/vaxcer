@@ -27,7 +27,7 @@ internal class MailProperties(
     val tlsMode: MailTlsMode = MailTlsMode.STARTTLS,
     /** Maximum time to open a connection. */
     val connectTimeout: Duration = 5.seconds,
-    /** Maximum time for a socket read. */
+    /** Maximum time for a socket read or write. */
     val readTimeout: Duration = 30.seconds,
 ) {
     val smtpPort: Int get() = port ?: if (tlsMode == MailTlsMode.STARTTLS) 587 else 465
@@ -51,6 +51,7 @@ internal class MailProperties(
         setProperty("mail.smtp.ssl.checkserveridentity", "true")
         setProperty("mail.smtp.connectiontimeout", connectTimeout.inWholeMilliseconds.toString())
         setProperty("mail.smtp.timeout", readTimeout.inWholeMilliseconds.toString())
+        setProperty("mail.smtp.writetimeout", readTimeout.inWholeMilliseconds.toString())
     }
 
     private fun requireSocketTimeout(value: Duration, key: String) {

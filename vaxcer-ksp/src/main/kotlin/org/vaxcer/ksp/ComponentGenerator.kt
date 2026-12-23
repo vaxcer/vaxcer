@@ -12,6 +12,7 @@ import com.google.devtools.ksp.symbol.KSAnnotation
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFile
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
+import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
@@ -29,6 +30,7 @@ internal class ComponentGenerator(
     private val errors: Errors,
 ) {
     fun generate(components: List<KSClassDeclaration>, interfaces: List<KSClassDeclaration>, files: List<KSFile>) {
+        components.forEach(::warnMisplacedOrder)
         val rendered = components.map { component ->
             try {
                 render(component)
@@ -39,6 +41,19 @@ internal class ComponentGenerator(
         }
         if (errors.count > 0) return
         write(components, rendered, interfaces, files)
+    }
+
+    /** The container reads a function's @Order only on event listeners, so the compiler cannot catch a misplaced one. */
+    private fun warnMisplacedOrder(type: KSClassDeclaration) {
+        type.getAllFunctions()
+            .filter { it.annotation("org.vaxcer.core.Order") != null && it.annotation("org.vaxcer.core.EventListener") == null }
+            .forEach {
+                logger.warn(
+                    "vaxcer-ksp: @Order on ${type.qualifiedName!!.asString()}.${it.simpleName.asString()} has no effect. " +
+                        "On a function, @Order applies only to @EventListener functions",
+                    it,
+                )
+            }
     }
 
     private fun fallback(type: KSClassDeclaration): String =
@@ -235,7 +250,13 @@ internal class ComponentGenerator(
                 throw Fallback("event type requires runtime validation")
             }
             val argument = if (event.declaration.qualifiedName?.asString() == "kotlin.Any") "event" else "event as ${renderType(event)}"
-            "GeneratedEventListener(${str(name)}, ${classLiteral(event, name)}) { target, event -> " +
+            val order = function.annotation("org.vaxcer.core.Order")?.argument("value")?.let { ", order = $it" }.orEmpty()
+            val phase = when (val value = function.annotation("org.vaxcer.core.EventListener")?.argument("phase")) {
+                is KSType -> value.declaration.simpleName.asString()
+                is KSClassDeclaration -> value.simpleName.asString()
+                else -> null
+            }?.takeIf { it != "IMMEDIATE" }?.let { ", phase = org.vaxcer.core.EventPhase.$it" }.orEmpty()
+            "GeneratedEventListener(${str(name)}, ${classLiteral(event, name)}$order$phase) { target, event -> " +
                 "$receiver.${escape(name)}($argument) }"
         }
         return "$owner::class to listOf(\n            ${calls.joinToString(",\n            ")},\n        )"

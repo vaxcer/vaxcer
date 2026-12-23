@@ -43,6 +43,36 @@ class FixedDelayWorkerTest {
     }
 
     @Test
+    fun `an Error in one run leaves the schedule running`() = runTest {
+        var runs = 0
+        val worker = FixedDelayWorker("cleanup", 1.seconds, Duration.ZERO, StandardTestDispatcher(testScheduler), null) {
+            if (++runs == 1) throw NoClassDefFoundError("Missing")
+        }
+        worker.start()
+        advanceTimeBy(1_500)
+        worker.beginShutdown()
+        runCurrent()
+        worker.stop()
+        assertEquals(2, runs)
+    }
+
+    @Test
+    fun `a JVM failure stops the worker while a stack overflow does not`() {
+        var runs = 0
+        // The test scope reports the failure that ends the worker.
+        assertFailsWith<InternalError> {
+            runTest {
+                val worker = FixedDelayWorker("cleanup", 1.seconds, Duration.ZERO, StandardTestDispatcher(testScheduler), null) {
+                    throw if (++runs == 1) StackOverflowError() else InternalError("JVM failure")
+                }
+                worker.start()
+                advanceTimeBy(5_000)
+            }
+        }
+        assertEquals(2, runs)
+    }
+
+    @Test
     fun `stop waits for active task cleanup`() = runBlocking {
         val started = CompletableDeferred<Unit>()
         val cleaned = CompletableDeferred<Unit>()

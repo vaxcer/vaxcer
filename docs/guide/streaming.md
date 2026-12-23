@@ -18,7 +18,7 @@ description: Flow 응답 (JSON 배열, NDJSON, SSE), 요청 본문 스트리밍,
 | `Flow<String>`에 `text/plain` | 원본 문자열 |
 | `Flow<ByteArray>`에 `application/octet-stream` | 원본 바이트 |
 
-`Accept`가 없거나 선택할 형식이 없으면 요소 타입의 기본 형식을 사용합니다. 예를 들어 `Accept: */*`만 보내면 문자열은 텍스트로, 바이트 배열은 원본 바이트로, 일반 객체는 JSON 배열로 전송합니다. 문자열은 `Content-Type`의 `charset`으로 인코딩하며, `charset`이 없으면 UTF-8을 사용합니다.
+서버는 `*/*` 같은 와일드카드를 포함해 `Accept`의 `q` 값을 비교합니다. 한 와일드카드에 여러 형식이 해당하면 요소 타입의 기본 형식을 먼저 선택합니다. `Accept`가 없거나 선택할 형식이 없을 때도 기본 형식을 사용합니다. 예를 들어 `Accept: */*`만 보내면 문자열은 텍스트로, 바이트 배열은 원본 바이트로, 일반 객체는 JSON 배열로 전송합니다. 문자열은 `Content-Type`의 `charset`으로 인코딩하며, `charset`이 없으면 UTF-8을 사용합니다.
 
 ```kotlin
 @GetMapping("/orders/export")

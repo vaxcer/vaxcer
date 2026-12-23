@@ -71,9 +71,9 @@ internal class RabbitMqConsumers(
                             sessions.remove(queue, session)
                             session.close()
                         }
-                    } catch (failure: Exception) {
+                    } catch (failure: Throwable) {
                         currentCoroutineContext().ensureActive()
-                        if (permanentChannelFailure(failure)) {
+                        if (failure is VirtualMachineError || permanentChannelFailure(failure)) {
                             log.error("Stopping RabbitMQ subscription for queue {}", queue, failure)
                             for (observer in stoppedObservers) {
                                 try {

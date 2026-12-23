@@ -56,6 +56,8 @@ suspend fun recordBookCount(exposed: ExposedAdapter, db: DatabaseClient) {
 
 Starting an Exposed transaction inside `db.transactional` throws an exception if the active transaction has a different owner. Use `exposed.database` for direct access to Exposed. vaxcer queries do not automatically join transactions opened through that API.
 
+`AFTER_COMMIT` listeners for events published in the block run after the outermost transaction commits. If the caller is cancelled during the commit, the outcome is unknown. For how rolled-back blocks affect events, see [After-commit listeners in adapter transactions](/en/reference/data-access#orm-after-commit).
+
 The default configuration makes one transaction attempt. To change the isolation level, register `ExposedAdapter(client) { defaultR2dbcIsolationLevel = IsolationLevel.READ_COMMITTED }` as an application Vaxel. Import `IsolationLevel` from `io.r2dbc.spi`. [Exposed R2DBC connections](https://www.jetbrains.com/help/exposed/working-with-connectionfactory.html)
 
 <!-- #endregion queries -->

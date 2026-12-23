@@ -36,7 +36,7 @@ tls-mode = "STARTTLS"
 | `username`, `password` | 없음 | SMTP 인증 정보. 인증하려면 둘 다 지정하세요. |
 | `tls-mode` | `STARTTLS` | `STARTTLS`는 인증 전에 연결을 TLS로 전환합니다. `IMPLICIT_TLS`는 처음부터 TLS로 연결합니다. 두 모드 모두 서버 인증서의 호스트 이름을 확인합니다. |
 | `connect-timeout` | `"5s"` | SMTP 소켓 연결에 걸리는 시간의 상한. |
-| `read-timeout` | `"30s"` | 소켓 읽기 한 번에 걸리는 시간의 상한. |
+| `read-timeout` | `"30s"` | 소켓 읽기나 쓰기 한 번에 걸리는 시간의 상한. |
 
 앱은 이메일을 보낼 때 SMTP에 연결합니다. 템플릿 렌더링과 SMTP 입출력은 [블로킹 워커 풀](./execution-model)에서 실행합니다. `send`가 성공하면 SMTP 서버가 이메일을 받아 배달을 시도합니다. 메일 준비나 전송 중 메일 라이브러리가 실패를 보고하면 `MailSendException`이 발생합니다. 서버가 메일을 접수한 뒤 연결을 닫다가 오류가 발생하면 경고만 기록합니다.
 

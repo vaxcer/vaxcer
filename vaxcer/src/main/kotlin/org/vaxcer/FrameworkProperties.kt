@@ -138,6 +138,8 @@ internal data class CompressionProperties(
 internal data class ForwardedHeadersProperties(
     val enabled: Boolean = false,
     val trustedProxies: List<String> = ForwardedHeadersFilter.DEFAULT_TRUSTED_PROXIES,
+    /** Reads the `Forwarded` header (RFC 7239) instead of the `X-Forwarded-*` headers. */
+    val useForwarded: Boolean = false,
 )
 
 internal data class AccessLogProperties(val enabled: Boolean = false)

@@ -24,6 +24,8 @@ class JsonConfig {
 }
 ```
 
+목록이나 맵의 선언된 원소 타입에 `@JsonTypeInfo`가 있으면 기본 코덱이 원소마다 타입 식별자를 기록합니다. 예를 들어 컨트롤러가 `List<Pet>`을 반환하면 각 `Pet`에 타입 식별자가 들어갑니다. 직접 등록한 `JsonCodec`에는 값만 전달됩니다.
+
 ## PATCH에서 필드 생략과 null 구분하기 {#patch-fields}
 
 `val avatarUrl: String? = null`로 선언하면 필드를 생략한 요청과 명시적으로 `null`을 보낸 요청 모두 값이 `null`입니다. 아래 DTO는 Jackson이 `avatarUrl`의 세터를 호출했는지도 기억합니다. 컨트롤러에서 `@RequestBody patch: AvatarPatch`로 받고 서비스에서 `patch.applyTo(currentAvatarUrl)`을 호출하세요.

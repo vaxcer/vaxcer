@@ -24,7 +24,9 @@ internal class RabbitMqDeliveryHandler(
             val failure = try {
                 withContext(context) { subscription.handle(message) }
                 null
-            } catch (failure: Exception) {
+            } catch (failure: Throwable) { // An Error in the handler must not end the subscription.
+                // A JVM failure says nothing about this message. Leave it unacknowledged for redelivery.
+                if (failure is VirtualMachineError && failure !is StackOverflowError) throw failure
                 currentCoroutineContext().ensureActive()
                 failure
             }

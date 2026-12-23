@@ -158,13 +158,13 @@ enabled = true
 trusted-proxies = ["10.0.0.0/8"]
 ```
 
-With this setting, `request.remoteAddress`, `request.scheme`, and `request.host` follow the `Forwarded` (RFC 7239) header or the `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-Port` headers.
+With this setting, `request.remoteAddress`, `request.scheme`, and `request.host` follow the `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-Port` headers. If your proxy sends the `Forwarded` (RFC 7239) header, set `use-forwarded = true`. The server then reads only `Forwarded`.
 
 - The server reads these headers only when the connection comes from an address in `trusted-proxies`. The default list covers loopback, link-local, and private network ranges.
 - The server reads the address list from the proxy side and uses the first address that is not trusted as the client address. If a client puts its own values in `X-Forwarded-For`, the values that the proxies append still win.
 - The scheme must be `http` or `https`. A host value with characters that a host name cannot contain is ignored.
 
-Configure the proxy to set or append these headers. If clients can reach the server without the proxy, narrow `trusted-proxies` to the proxy addresses.
+Configure the proxy to set or append the kind of header that the server reads. If a proxy does not manage a header, it can pass on a value that the client chose. For example, with `use-forwarded = true` and a proxy that sets only `X-Forwarded-For`, a client can choose its own address in `Forwarded`. If clients can reach the server without the proxy, narrow `trusted-proxies` to the proxy addresses.
 
 ## Access log
 
@@ -204,6 +204,7 @@ With `graceful`, the server stops in this order:
    - HTTP/2: The server sends `GOAWAY` to stop new streams and closes the connection when the active streams finish.
    - WebSocket: Sessions close with 1001 (Going Away).
 4. The server waits up to `shutdown-grace-period` for requests in progress. After that, it cancels the remaining requests and closes the connections.
+5. The server waits up to `vaxcer.events.after-commit.shutdown-timeout` for running [after-commit listeners](./di#after-commit). After that, it cancels the remaining listeners and shuts down the event loops. This wait is separate from `shutdown-grace-period`, so include it when you set the Kubernetes termination grace period.
 
 With `immediate`, the server skips steps 3 and 4 and closes open connections at once. A `shutdownGracePeriod` set in code takes precedence over both settings.
 

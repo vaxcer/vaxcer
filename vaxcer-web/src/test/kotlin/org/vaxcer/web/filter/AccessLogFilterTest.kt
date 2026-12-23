@@ -22,8 +22,10 @@ class AccessLogFilterTest {
     private val events = LinkedBlockingQueue<SubstituteLoggingEvent>()
     private val filter = AccessLogFilter(EventRecordingLogger(SubstituteLogger("access", events, true), events))
 
-    private val request = object : HttpRequest {
-        override val method = HttpMethod.GET
+    private val request = request(HttpMethod.GET)
+
+    private fun request(method: HttpMethod) = object : HttpRequest {
+        override val method = method
         override val path = "/orders/1"
         override val headers = HttpHeaders()
         override val queryParameters = mapOf("token" to listOf("secret"))
@@ -52,5 +54,13 @@ class AccessLogFilterTest {
         assertFailsWith<IllegalStateException> { failing.stream!!.toList() }
         assertTrue(lines().last().endsWith("ms incomplete"), lines().last())
         assertEquals(2, lines().size)
+    }
+
+    @Test
+    fun `when a request uses HEAD then the log records no body bytes and does not wait for a stream`() = runBlocking {
+        filter.filter(request(HttpMethod.HEAD)) { HttpResponse.ok("hello") }
+        filter.filter(request(HttpMethod.HEAD)) { HttpResponse(body = ByteArray(5), stream = flow { error("collected") }) }
+        assertEquals(2, lines().size)
+        assertTrue(lines().all { it.contains("\"HEAD /orders/1\" 200 0 ") }, lines().toString())
     }
 }

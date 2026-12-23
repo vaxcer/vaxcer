@@ -1,8 +1,6 @@
 package org.vaxcer.web.http
 
 import java.time.Instant
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 import kotlin.time.Duration
 
 /** The `SameSite` attribute of a cookie. */
@@ -44,7 +42,7 @@ public data class Cookie(
         maxAge?.let {
             val seconds = it.inWholeSeconds
             append("; Max-Age=").append(seconds)
-            append("; Expires=").append(EXPIRES.format(Instant.ofEpochSecond(if (seconds == 0L) 0 else Instant.now().epochSecond + seconds)))
+            append("; Expires=").append(IMF_FIXDATE.format(Instant.ofEpochSecond(if (seconds == 0L) 0 else Instant.now().epochSecond + seconds)))
         }
         domain?.let { append("; Domain=").append(it) }
         path?.let { append("; Path=").append(it) }
@@ -57,8 +55,6 @@ public data class Cookie(
         /** A cookie that tells the client to delete [name]. Use the same [path] and [domain] that set the cookie. */
         public fun expired(name: String, path: String? = "/", domain: String? = null): Cookie =
             Cookie(name, "", maxAge = Duration.ZERO, path = path, domain = domain)
-
-        private val EXPIRES: DateTimeFormatter = DateTimeFormatter.RFC_1123_DATE_TIME.withZone(ZoneOffset.UTC)
 
         private fun isTokenChar(c: Char): Boolean = c.code in 0x21..0x7e && c !in "()<>@,;:\\\"/[]?={}"
 

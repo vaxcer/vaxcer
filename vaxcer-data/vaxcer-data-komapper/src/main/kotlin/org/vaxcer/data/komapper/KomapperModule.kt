@@ -10,7 +10,7 @@ public class KomapperModule : VaxcerModule {
     override val name: String = "data-komapper"
 
     override fun configure(container: VaxelContainer) {
-        if (container.environment["vaxcer.data.datasource.url"] == null) return
+        if (!container.hasModuleProperty(name, "vaxcer.data.datasource.url")) return
         container.register(VaxelDefinition("komapperAdapter", KomapperAdapter::class, fallback = true, source = "vaxcer-data-komapper") { resolver ->
             KomapperAdapter(resolver.resolve(InjectionPoint(DatabaseClient::class))!!)
         })

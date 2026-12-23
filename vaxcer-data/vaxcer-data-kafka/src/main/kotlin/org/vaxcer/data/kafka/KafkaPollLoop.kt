@@ -41,7 +41,7 @@ internal class KafkaPollLoop(
     private var lifetime: CoroutineContext = EmptyCoroutineContext
     private var processing: TopicPartition? = null
     private var revoked = false
-    private var task: Deferred<Exception?>? = null
+    private var task: Deferred<Throwable?>? = null
 
     suspend fun run(stopping: () -> Boolean) {
         lifetime = currentCoroutineContext()[Job] ?: EmptyCoroutineContext
@@ -141,7 +141,9 @@ internal class KafkaPollLoop(
             try {
                 subscription.handle(record)
                 null
-            } catch (e: Exception) {
+            } catch (e: Throwable) { // An Error in the handler must not end the subscription.
+                // A JVM failure says nothing about this record. KafkaConsumers stops the subscription.
+                if (e is VirtualMachineError && e !is StackOverflowError) throw e
                 currentCoroutineContext().ensureActive()
                 e
             }

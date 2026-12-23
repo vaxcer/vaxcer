@@ -24,6 +24,8 @@ class JsonConfig {
 }
 ```
 
+If the declared element type of a list or map has `@JsonTypeInfo`, the default codec writes the type ID of each element. For example, a controller that returns `List<Pet>` includes the type ID of each pet. A custom `JsonCodec` receives only the value.
+
 ## Distinguish a missing PATCH field from null {#patch-fields}
 
 With `val avatarUrl: String? = null`, both a missing field and an explicit JSON `null` produce the same value. This DTO records whether Jackson called the setter for `avatarUrl`. Accept `@RequestBody patch: AvatarPatch` in the controller and call `patch.applyTo(currentAvatarUrl)` in the service.

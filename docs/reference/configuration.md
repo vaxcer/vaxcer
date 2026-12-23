@@ -58,8 +58,9 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.server.compression.enabled` | `false` | gzip, deflate 응답 압축 사용 여부 |
 | `vaxcer.server.compression.min-response-size` | `1KB` | 압축할 최소 응답 크기 |
 | `vaxcer.server.compression.mime-types` | 텍스트, JSON, XML, SVG 등 | 압축할 미디어 타입. `text/*`처럼 타입 전체도 지정 가능. `text/event-stream`은 기본 목록에 없음 |
-| `vaxcer.server.forwarded-headers.enabled` | `false` | `Forwarded`, `X-Forwarded-*` 헤더로 클라이언트 주소, scheme, 호스트 결정 |
+| `vaxcer.server.forwarded-headers.enabled` | `false` | `X-Forwarded-*` 헤더로 클라이언트 주소, scheme, 호스트 결정 |
 | `vaxcer.server.forwarded-headers.trusted-proxies` | 루프백, 사설, 링크 로컬 대역 | 헤더를 믿을 프록시의 주소나 CIDR 대역 |
+| `vaxcer.server.forwarded-headers.use-forwarded` | `false` | `X-Forwarded-*` 대신 `Forwarded`(RFC 7239) 헤더를 읽을지 여부 |
 | `vaxcer.server.access-log.enabled` | `false` | `org.vaxcer.access` 로거에 요청마다 한 줄 기록 |
 | `vaxcer.server.websocket.max-frame-size` | `64KB` | WebSocket 프레임 하나의 최대 크기 |
 | `vaxcer.server.websocket.max-message-size` | `1MB` | 조각을 합친 WebSocket 메시지 하나의 최대 크기 |
@@ -108,6 +109,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.blocking.detection` | `true` | 이벤트 루프 블로킹 감지 |
 | `vaxcer.blocking.warn-threshold` | `200ms` | 이벤트 루프에서 코루틴이 중단 없이 실행될 때 경고를 기록하는 기준 시간 |
 | `vaxcer.di.mode` | `auto` | `auto`: KSP 생성 정의가 있으면 사용. `generated`: 생성 정의만. `reflection`: 생성 코드를 쓰지 않음 |
+| `vaxcer.events.after-commit.shutdown-timeout` | `10s` | 종료할 때 실행 중인 [커밋 후 리스너](../guide/di#after-commit)를 기다리는 최대 시간. 지나면 남은 리스너를 취소. `0s`면 기다리지 않음. 음수는 쓸 수 없음 |
 
 ## 로컬 셸과 진단 명령 {#local-shell}
 

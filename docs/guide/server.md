@@ -158,13 +158,13 @@ enabled = true
 trusted-proxies = ["10.0.0.0/8"]
 ```
 
-켜면 `request.remoteAddress`, `request.scheme`, `request.host`가 `Forwarded`(RFC 7239) 헤더나 `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Port` 헤더의 값을 따릅니다.
+켜면 `request.remoteAddress`, `request.scheme`, `request.host`가 `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Port` 헤더의 값을 따릅니다. 프록시가 `Forwarded`(RFC 7239) 헤더를 보낸다면 `use-forwarded = true`를 설정하세요. 이때 서버는 `Forwarded`만 읽습니다.
 
 - 연결이 `trusted-proxies`에 있는 주소에서 왔을 때만 헤더를 읽습니다. 기본값은 루프백, 링크 로컬, 사설 네트워크 대역입니다.
 - 주소 목록을 프록시 쪽에서부터 거슬러 읽고, 신뢰하지 않는 첫 주소를 클라이언트 주소로 씁니다. 클라이언트가 `X-Forwarded-For`에 임의 값을 넣어도 프록시가 덧붙인 값이 이깁니다.
 - scheme은 `http`와 `https`만 받고, 호스트 이름에 허용하지 않는 문자가 있으면 무시합니다.
 
-프록시가 이 헤더를 덮어쓰거나 덧붙이도록 설정하세요. 프록시를 거치지 않고 서버에 직접 닿는 경로가 있다면 `trusted-proxies`를 프록시 주소로 좁히세요.
+서버가 읽는 헤더를 프록시가 덮어쓰거나 덧붙이도록 설정하세요. 프록시가 관리하지 않는 헤더는 클라이언트가 보낸 값이 그대로 전달될 수 있습니다. 예를 들어 `X-Forwarded-For`만 설정하는 프록시 뒤에서 `use-forwarded = true`를 켜면 클라이언트가 `Forwarded`로 자기 주소를 속일 수 있습니다. 프록시를 거치지 않고 서버에 직접 닿는 경로가 있다면 `trusted-proxies`를 프록시 주소로 좁히세요.
 
 ## 액세스 로그
 
@@ -204,6 +204,7 @@ shutdown-grace-period = "30s"  # Default 10s
    - HTTP/2: `GOAWAY`를 보내 새 스트림을 막습니다. 진행 중인 스트림이 끝나면 연결을 닫습니다.
    - WebSocket: 1001(Going Away)로 세션을 닫습니다.
 4. 처리 중인 요청을 `shutdown-grace-period`까지 기다립니다. 시간이 지나면 남은 요청을 취소하고 연결을 닫습니다.
+5. 실행 중인 [커밋 후 리스너](./di#after-commit)를 `vaxcer.events.after-commit.shutdown-timeout`까지 기다립니다. 시간이 지나면 남은 리스너를 취소하고 이벤트 루프를 닫습니다. 이 시간은 `shutdown-grace-period`와 별도이므로 Kubernetes 종료 유예 시간을 정할 때 함께 더하세요.
 
 `immediate`이면 3, 4단계를 건너뛰고 열린 연결을 바로 닫습니다. 코드에서 `shutdownGracePeriod`를 지정하면 두 설정보다 우선합니다.
 

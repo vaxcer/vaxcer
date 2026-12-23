@@ -28,7 +28,7 @@ class CookieTest {
     @Test
     fun `when a cookie expires then its header sets zero max age and the epoch expiry`() {
         val header = Cookie.expired("id").toSetCookieHeader()
-        assertTrue(header.startsWith("id=; Max-Age=0; Expires=Thu, 1 Jan 1970 00:00:00 GMT"), header)
+        assertTrue(header.startsWith("id=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT"), header)
     }
 
     @Test

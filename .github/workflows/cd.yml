@@ -114,9 +114,15 @@ jobs:
             cp "$RUNNER_TEMP/cli/vaxcer-cli/build/distributions/"vaxcer.{tar,zip} "$RUNNER_TEMP/release/docs/public/cli/"
           fi
           cd "$RUNNER_TEMP/release/docs"
-          # The 1.4.1 tag still uses the GitHub Pages project path.
+          # The 1.4.1 tag predates the custom domain and the shared page metadata.
           if [[ "$DOCS_TAG" == "v1.4.1" ]]; then
-            sed -i "s|https://vaxcer[.]github[.]io|https://vaxcer.org|g; s|'/vaxcer/|'/|g" .vitepress/config.mts
+            cp "$GITHUB_WORKSPACE/docs/.vitepress/pages.mts" .vitepress/
+            sed -i "
+              s|^import { resolveExportedMarkdownLinks } .*|import { docsOrigin, pageConfig } from './pages.mts'|
+              /^const docsOrigin = /d
+              s|'/vaxcer/|'/|g
+              s|^  buildEnd: .*|  ...pageConfig(),|
+            " .vitepress/config.mts
           fi
           npm ci
           npm run build -- --outDir "$RUNNER_TEMP/pages"

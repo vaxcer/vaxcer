@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -52,6 +53,25 @@ class RabbitMqDeliveryHandlerTest {
         handler.process(properties, body, { error("Unexpected acknowledgment") }, { observer.events += "reject" })
         assertEquals(listOf("failed", "failed", "failed", "reject"), observer.events)
         assertEquals(400L, testScheduler.currentTime)
+    }
+
+    @Test
+    fun `an Error in the handler counts as a failed attempt`() = runTest {
+        val handler = handler(maxRetries = 0) { throw NoClassDefFoundError("Missing") }
+        val properties = codec.properties(Message(body))
+        handler.process(properties, body, { error("Unexpected acknowledgment") }, { observer.events += "reject" })
+        assertEquals(listOf("failed", "reject"), observer.events)
+    }
+
+    @Test
+    fun `a JVM failure leaves the delivery unacknowledged while a stack overflow counts as a failed attempt`() = runTest {
+        var attempts = 0
+        val handler = handler(maxRetries = 1) { throw if (++attempts == 1) StackOverflowError() else InternalError("JVM failure") }
+        val properties = codec.properties(Message(body))
+        assertFailsWith<InternalError> {
+            handler.process(properties, body, { error("Unexpected acknowledgment") }, { error("Unexpected rejection") })
+        }
+        assertEquals(listOf("failed"), observer.events)
     }
 
     @Test

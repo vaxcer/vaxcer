@@ -47,7 +47,7 @@ class OrderController(private val orders: OrderService) {
 | Annotation | Target | Document content |
 |---|---|---|
 | `@ApiOperation` | Controller function | `summary` and `description` describe the operation. `tags` replace the default tag, the controller name. `requestBodyRef` sets the schema reference for a JSON request body. |
-| `@ApiResponse` | Controller function | Replaces the generated response for the same status. Use `type` or `ref` for a JSON body schema, `content` for media types and named examples, and `headers` for response headers. Omit all body options to document a response without a body. [Infer the body from the return type](#infer-return-type) |
+| `@ApiResponse` | Controller function | Replaces the generated response for the same status. Use `type` or `ref` for a JSON body schema, `content` for media types and named examples, and `headers` for response headers. Omit all body options to document a response without a body. For 1xx, 204, 205, and 304 responses, the document ignores the body options and keeps the description and headers. [Infer the body from the return type](#infer-return-type) |
 | `@Schema` | Class, property, field, constructor parameter, handler parameter | A class contributes its `description`. Property examples appear in `examples`. Path, query, header, and cookie parameter examples appear in `example`. |
 | `@Deprecated` | Controller function | `deprecated: true` |
 

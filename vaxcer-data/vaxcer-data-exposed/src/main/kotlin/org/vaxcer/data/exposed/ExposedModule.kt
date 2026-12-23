@@ -10,7 +10,7 @@ public class ExposedModule : VaxcerModule {
     override val name: String = "data-exposed"
 
     override fun configure(container: VaxelContainer) {
-        if (container.environment["vaxcer.data.datasource.url"] == null) return
+        if (!container.hasModuleProperty(name, "vaxcer.data.datasource.url")) return
         container.register(VaxelDefinition("exposedAdapter", ExposedAdapter::class, fallback = true, source = "vaxcer-data-exposed") { resolver ->
             ExposedAdapter(resolver.resolve(InjectionPoint(DatabaseClient::class))!!)
         })

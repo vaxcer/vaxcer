@@ -120,7 +120,7 @@ If the handler fails, the consumer pauses that partition for `vaxcer.data.kafka.
 
 If the partition is revoked during a retry, its new owner resumes at the stored position. The same record can be processed again if the process stops or a rebalance occurs just after processing. Use a deduplication key for external operations such as payments.
 
-The consumer reconnects after a network failure, a topic metadata timeout, or a rebalance during a commit. If Kafka rejects the topic name for a running subscription (`InvalidTopicException`), the consumer stops that subscription and logs the error. Authentication or authorization errors, unrecoverable offsets, and unsupported broker versions also stop the subscription. Correct the cause and restart the application.
+The consumer reconnects after a network failure, a topic metadata timeout, or a rebalance during a commit. If Kafka rejects the topic name for a running subscription (`InvalidTopicException`), the consumer stops that subscription and logs the error. Authentication or authorization errors, unrecoverable offsets, and unsupported broker versions also stop the subscription. So does a JVM failure such as `OutOfMemoryError` or `InternalError` in a handler. Its record is not committed. Correct the cause and restart the application.
 
 When a rebalance revokes a partition with an active handler, the consumer cancels the handler. At shutdown, it waits up to `shutdown-timeout` for the active handler to finish, then requests cancellation and waits for cleanup. Long-running handlers must respond to coroutine cancellation.
 

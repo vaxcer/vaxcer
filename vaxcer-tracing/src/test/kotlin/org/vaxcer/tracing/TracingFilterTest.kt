@@ -16,8 +16,10 @@ import org.vaxcer.web.http.HttpStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.slf4j.MDCContext
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class TracingFilterTest {
     private val exporter = InMemorySpanExporter.create()
@@ -29,9 +31,14 @@ class TracingFilterTest {
     private var mdcTraceId: String? = null
     private val filter = TracingFilter(openTelemetry)
 
-    private fun call(path: String, vararg headers: Pair<String, String>, status: HttpStatus = HttpStatus.OK) = runBlocking {
+    private fun call(
+        path: String,
+        vararg headers: Pair<String, String>,
+        method: HttpMethod = HttpMethod.GET,
+        respond: () -> HttpResponse = { HttpResponse.status(HttpStatus.OK) },
+    ) = runBlocking {
         val request = object : HttpRequest {
-            override val method = HttpMethod.GET
+            override val method = method
             override val path = path
             override val headers = HttpHeaders.of(*headers)
             override val queryParameters = emptyMap<String, List<String>>()
@@ -41,7 +48,7 @@ class TracingFilterTest {
         }
         filter.filter(request) {
             mdcTraceId = currentCoroutineContext()[MDCContext]?.contextMap?.get(TRACE_ID_MDC_KEY)
-            HttpResponse.status(status)
+            respond()
         }
     }
 
@@ -62,9 +69,26 @@ class TracingFilterTest {
 
     @Test
     fun `when the downstream response is a server error then the span records the failing status`() {
-        call("/fail", status = HttpStatus.INTERNAL_SERVER_ERROR)
+        call("/fail") { HttpResponse.status(HttpStatus.INTERNAL_SERVER_ERROR) }
         val span = exporter.finishedSpanItems.single()
         assertEquals(StatusCode.ERROR, span.status.statusCode)
         assertEquals(500L, span.attributes.asMap().mapKeys { it.key.key }["http.response.status_code"])
+    }
+
+    @Test
+    fun `when a HEAD response has a stream then the span ends without collecting it`() {
+        call("/export", method = HttpMethod.HEAD) { HttpResponse(stream = flow { error("collected") }) }
+        assertEquals("HEAD", exporter.finishedSpanItems.single().name)
+    }
+
+    @Test
+    fun `server spans omit exception messages and causes from downstream calls`() {
+        assertFailsWith<IllegalStateException> {
+            call("/orders") { throw IllegalStateException("GET /users?token=secret", IllegalArgumentException("sensitive detail")) }
+        }
+        val span = exporter.finishedSpanItems.single()
+        assertEquals(StatusCode.ERROR, span.status.statusCode)
+        val attributes = span.events.single().attributes.asMap().mapKeys { it.key.key }
+        assertEquals(mapOf("exception.type" to IllegalStateException::class.java.name), attributes)
     }
 }
