@@ -4,6 +4,9 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import org.vaxcer.web.error.BindingException
 import java.lang.reflect.Field
 import kotlin.reflect.KClass
+import kotlin.reflect.KMutableProperty1
+import kotlin.reflect.KParameter
+import kotlin.reflect.KProperty1
 import kotlin.reflect.KType
 import kotlin.reflect.KTypeParameter
 import kotlin.reflect.KTypeProjection
@@ -14,6 +17,8 @@ import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.full.withNullability
 import kotlin.reflect.jvm.javaField
+import kotlin.reflect.jvm.javaGetter
+import kotlin.reflect.jvm.javaSetter
 
 /** Finds a null in a decoded value where the Kotlin type does not allow one. */
 internal fun interface NullCheck {
@@ -81,20 +86,32 @@ internal class NullChecks {
         val bindings = classifier.typeParameters.zip(arguments).toMap()
         val parameters = classifier.primaryConstructor?.parameters.orEmpty().associateBy { it.name }
         for (property in classifier.memberProperties) {
-            val parameter = parameters[property.name] ?: continue
-            val field = property.javaField ?: continue
+            val parameter = parameters[property.name]
+            // Jackson sets a mutable property that the constructor does not declare.
+            if (parameter == null && property !is KMutableProperty1<*, *>) continue
+            // The field of a delegated property holds the delegate, not the value.
+            val field = property.javaField?.takeIf { it.name == property.name } ?: continue
             val bound = property.returnType.substitute(bindings)
-            // Jackson rejects null for other non-nullable constructor parameters.
-            val generic = property.returnType.classifier is KTypeParameter && bound.classifier is KClass<*> && !bound.isMarkedNullable
+            // Jackson rejects null for other non-nullable properties. A null lateinit field means that the body omitted it.
+            val generic = property.returnType.classifier is KTypeParameter && bound.classifier is KClass<*> && !bound.isMarkedNullable &&
+                !property.isLateinit
             val slot = slot(bound, rejectsNull = generic) ?: continue
             field.isAccessible = true
-            val name = parameter.findAnnotation<JsonProperty>()?.value?.takeIf { it.isNotEmpty() } ?: property.name
-            properties += Property(name, field, slot)
+            properties += Property(jsonName(property, parameter, field), field, slot)
         }
         if (properties.isEmpty()) classes[type] = null
         return classes[type]
     }
 }
+
+/** Reads `@JsonProperty` from every place where Jackson accepts it, so that an error names the key that the client sent. */
+private fun jsonName(property: KProperty1<*, *>, parameter: KParameter?, field: Field): String =
+    sequenceOf(
+        parameter?.findAnnotation<JsonProperty>(),
+        (property as? KMutableProperty1<*, *>)?.javaSetter?.getAnnotation(JsonProperty::class.java),
+        field.getAnnotation(JsonProperty::class.java),
+        property.javaGetter?.getAnnotation(JsonProperty::class.java),
+    ).firstNotNullOfOrNull { annotation -> annotation?.value?.takeIf { it.isNotEmpty() } } ?: property.name
 
 /** Replaces type parameters with their [bindings]. A null binding leaves the parameter unchanged. */
 internal fun KType.substitute(bindings: Map<KTypeParameter, KType?>): KType {

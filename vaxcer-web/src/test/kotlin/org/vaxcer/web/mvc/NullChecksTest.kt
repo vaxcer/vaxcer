@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import kotlin.properties.Delegates
 import kotlin.reflect.KFunction
 import kotlin.reflect.full.valueParameters
 import kotlin.reflect.typeOf
@@ -28,6 +29,16 @@ class NullChecksTest {
     data class Tags(val tags: List<String>)
     data class Matrix(val rows: List<List<String>>)
     data class Labeled<T>(@param:JsonProperty("display_name") val label: T)
+    data class FieldLabeled<T>(@field:JsonProperty("display_name") val label: T)
+    class Settable<T> {
+        var items: List<T> = emptyList()
+        @get:JsonProperty("first_item") var first: T? = null
+        var observed: List<T> by Delegates.observable(emptyList()) { _, _, _ -> }
+    }
+    class SettableValue<T : Any>(initial: T) {
+        @set:JsonProperty("current_value") var current: T = initial
+        lateinit var late: T
+    }
     data class Page<T>(val items: List<T> = emptyList(), val next: T? = null, val size: Int = 20)
     data class Node<T>(val value: T, val children: List<Node<T>> = emptyList())
     data class Plain(val id: Long, val note: String?)
@@ -44,6 +55,9 @@ class NullChecksTest {
     private fun scores(@RequestBody body: Map<String, List<Int>>) {}
     private fun array(@RequestBody body: Array<String>) {}
     private fun labeled(@RequestBody body: Labeled<String>) {}
+    private fun fieldLabeled(@RequestBody body: FieldLabeled<String>) {}
+    private fun settable(@RequestBody body: Settable<String>) {}
+    private fun settableValue(@RequestBody body: SettableValue<List<String>>) {}
     private fun page(@RequestBody body: Page<String>) {}
     private fun tree(@RequestBody body: Node<String>) {}
     private fun user(@RequestBody body: User) {}
@@ -72,6 +86,9 @@ class NullChecksTest {
             Triple(::scores, """{"kim":[1,null]}""", "kim[1]"),
             Triple(::array, "[null]", "[0]"),
             Triple(::labeled, """{"display_name":null}""", "display_name"),
+            Triple(::fieldLabeled, """{"display_name":null}""", "display_name"),
+            Triple(::settable, """{"items":[null]}""", "items[0]"),
+            Triple(::settableValue, """{"initial":[],"current_value":[null]}""", "current_value[0]"),
             Triple(::page, """{"items":["a",null]}""", "items[1]"),
             Triple(::tree, """{"value":"a","children":[{"value":null}]}""", "children[0].value"),
             Triple(::user, """{"name":"a","alias":{"name":null}}""", "alias.name"),
@@ -87,6 +104,8 @@ class NullChecksTest {
         assertEquals(listOf("a", null), bind(::optionalNames, """["a",null]"""))
         assertEquals(Group<String?>(null), bind(::optionalGroup, """{"name":null}"""))
         assertEquals(Page<String>(), bind(::page, "{}"))
+        assertEquals(listOf("a"), (bind(::settable, """{"items":["a"],"first_item":null}""") as Settable<*>).items)
+        assertEquals(listOf("a"), (bind(::settableValue, """{"initial":["a"]}""") as SettableValue<*>).current)
         assertEquals(Page(listOf("a")), bind(::page, """{"items":["a"],"next":null}"""))
         assertEquals(Node("a", listOf(Node("b"))), bind(::tree, """{"value":"a","children":[{"value":"b"}]}"""))
     }
