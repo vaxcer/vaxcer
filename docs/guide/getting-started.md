@@ -1,14 +1,19 @@
 ---
-description: Gradle로 vaxcer를 설치하고 첫 HTTP 요청 보내기
+description: GitHub 템플릿이나 CLI로 프로젝트를 만들거나 기존 Gradle 앱에 vaxcer를 추가하는 방법
 ---
 
 # 시작하기
 
-JDK 25로 컨트롤러를 작성하고 `/greet/kim`에 요청을 보냅니다. 도구별 버전은 [지원 범위](#지원-범위)에서 확인하세요.
+JDK 25를 설치하세요. 새 프로젝트는 GitHub나 터미널에서 만들 수 있습니다.
+
+- [GitHub 템플릿](./project-templates)으로 Gradle 또는 Maven 프로젝트를 만들면 `/hello` 예제를 바로 실행할 수 있습니다.
+- [CLI](./project-cli)로 Gradle 프로젝트를 만들 때는 패키지 이름과 필요한 기능을 지정할 수 있습니다.
+
+아래 예제에서는 기존 Kotlin/JVM 프로젝트에 vaxcer를 추가하고 `/greet/kim`에 요청을 보냅니다.
 
 ## 의존성
 
-새 프로젝트가 필요하면 [CLI로 Gradle 래퍼가 포함된 앱을 생성하세요](./project-cli). 기존 Kotlin 앱에는 JDK 25와 Gradle 래퍼를 준비하고 `build.gradle.kts`에 아래 설정을 추가하세요.
+Gradle 래퍼가 있는 프로젝트의 `build.gradle.kts`에 다음 설정을 추가하세요. 도구별 버전은 [지원 범위](#지원-범위)에서 확인하세요.
 
 릴리스 버전은 [Maven Central의 배포 목록](https://central.sonatype.com/artifact/org.vaxcer/vaxcer/versions)에서 확인하세요. `main`의 소스로 예제를 실행하려면 [로컬 체크아웃을 연결하세요](#build-from-source).
 
@@ -28,6 +33,59 @@ dependencies {
     implementation("org.vaxcer:vaxcer:1.5.0")
 }
 ```
+
+## 첫 애플리케이션
+
+`src/main/kotlin/com/example/App.kt`에 다음 코드를 저장하세요.
+
+```kotlin
+package com.example
+
+import org.vaxcer.core.Service
+import org.vaxcer.runVaxcer
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.PathVariable
+
+data class Greeting(val message: String)
+
+@Service
+class GreetingService {
+    fun greet(name: String) = Greeting("hello, $name")
+}
+
+@Controller
+class GreetingController(private val service: GreetingService) {
+    @GetMapping("/greet/{name}")
+    suspend fun greet(@PathVariable name: String): Greeting = service.greet(name)
+}
+
+class App
+
+fun main() {
+    runVaxcer<App>().awaitTermination()
+}
+```
+
+`runVaxcer<App>()`은 `App`의 패키지와 하위 패키지를 스캔합니다. `GreetingController`는 생성자로 `GreetingService`를 받고, `/greet/{name}` 요청에 `Greeting`을 JSON으로 반환합니다.
+
+프로젝트 루트에서 서버를 시작하세요.
+
+```bash
+./gradlew run
+```
+
+서버 시작 로그에 포트 번호 `8080`이 표시되면 다른 터미널에서 `/greet/kim`에 요청을 보내세요.
+
+```bash
+curl localhost:8080/greet/kim
+```
+
+```json
+{"message":"hello, kim"}
+```
+
+[데이터베이스 연결](./data/rdb/), [Redis 연결](./redis), [KSP 코드 생성](./ksp)에는 각각 별도 모듈이 필요합니다.
 
 ## BOM으로 모듈 버전 관리하기 {#bom}
 
@@ -73,59 +131,6 @@ Maven에서는 `dependencyManagement`에서 BOM을 가져오세요.
   </dependency>
 </dependencies>
 ```
-
-## 첫 애플리케이션
-
-`src/main/kotlin/com/example/App.kt`에 다음 코드를 저장하세요.
-
-```kotlin
-package com.example
-
-import org.vaxcer.core.Service
-import org.vaxcer.runVaxcer
-import org.vaxcer.web.annotation.Controller
-import org.vaxcer.web.annotation.GetMapping
-import org.vaxcer.web.annotation.PathVariable
-
-data class Greeting(val message: String)
-
-@Service
-class GreetingService {
-    fun greet(name: String) = Greeting("hello, $name")
-}
-
-@Controller
-class GreetingController(private val service: GreetingService) {
-    @GetMapping("/greet/{name}")
-    suspend fun greet(@PathVariable name: String): Greeting = service.greet(name)
-}
-
-class App
-
-fun main() {
-    runVaxcer<App>().awaitTermination()
-}
-```
-
-`runVaxcer<App>()`은 `App`의 패키지와 하위 패키지를 스캔합니다. `GreetingController`는 생성자로 `GreetingService`를 받고, `/greet/{name}` 요청에 `Greeting`을 JSON으로 반환합니다.
-
-프로젝트 루트에서 서버를 시작하세요.
-
-```bash
-./gradlew run
-```
-
-다른 터미널에서 `/greet/kim`에 요청을 보내세요.
-
-```bash
-curl localhost:8080/greet/kim
-```
-
-```json
-{"message":"hello, kim"}
-```
-
-[데이터베이스 연결](./data/rdb/), [Redis 연결](./redis), [KSP 코드 생성](./ksp)에는 각각 별도 모듈이 필요합니다.
 
 ## 개발 스냅샷 {#development-snapshot}
 

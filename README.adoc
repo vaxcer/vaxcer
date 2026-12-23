@@ -13,6 +13,9 @@ vaxcer is a Kotlin web framework for building HTTP services with coroutines. By 
 
 https://vaxcer.org/en/[English docs] · https://vaxcer.org/[한국어 문서] · link:samples/hello[Sample app] · https://vaxcer.org/en/reference/changelog[Changelog] · https://discord.gg/4HzGDUJex4[Discord]
 
+Create a repository from the https://github.com/vaxcer/gradle-template[Gradle template] or the https://github.com/vaxcer/maven-template[Maven template].
+Both use a published vaxcer release. Follow the link:docs/en/guide/project-templates.md[template guide] to run the app and check the response at `/hello`.
+
 == Handle a request
 
 For `GET /hello/Ada`, vaxcer calls `hello("Ada")` on the link:docs/en/guide/controllers.md[controller] and sends the returned map as JSON.
@@ -91,8 +94,8 @@ The server also exposes a link:docs/en/guide/health.md[health endpoint] at `GET 
 |===
 |Task |Where to start
 
-|Create a project
-|The link:docs/en/guide/project-cli.md[vaxcer CLI] generates a Gradle project with a sample controller.
+|Create a Gradle project locally
+|Use the link:docs/en/guide/project-cli.md[vaxcer CLI] to choose a package name and optional features.
 
 |Inject a service
 |In the sample app, vaxcer injects `UserService` through the link:samples/hello/src/main/kotlin/org/vaxcer/samples/hello/Users.kt[`UserController` constructor].

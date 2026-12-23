@@ -2,9 +2,11 @@
 description: Generate a Gradle project with the vaxcer command and send your first request
 ---
 
-# Create a project
+# Create a Gradle project with the CLI
 
 `vaxcer new` creates a directory with the Gradle Wrapper, build files, application entry point, sample controller, and configuration. You can build and run the generated project without the CLI.
+
+For Maven, create your project from a [GitHub template](./project-templates).
 
 ## Prepare the CLI
 

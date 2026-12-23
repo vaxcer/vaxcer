@@ -1,14 +1,19 @@
 ---
-description: Install vaxcer with Gradle and send your first HTTP request
+description: Start a project from a GitHub template or the CLI, or add vaxcer to an existing Gradle application
 ---
 
 # Getting started
 
-Build a controller with JDK 25, then send a request to `/greet/kim`. See [Compatibility](#compatibility) for supported tool versions.
+Install JDK 25. You can start a new project on GitHub or in a terminal.
+
+- Use a [GitHub template](./project-templates) to create a Gradle or Maven project with a working `/hello` endpoint.
+- [Generate a Gradle project with the CLI](./project-cli) to choose a package name and optional features.
+
+The example below adds vaxcer to an existing Kotlin/JVM project and handles a request to `/greet/kim`.
 
 ## Dependencies
 
-For a new project, [use the CLI to generate an application with a Gradle Wrapper](./project-cli). For an existing Kotlin application with a Gradle Wrapper, use JDK 25 and add the following configuration to its `build.gradle.kts`.
+In a project with the Gradle Wrapper, add the following configuration to `build.gradle.kts`. See [Compatibility](#compatibility) for supported tool versions.
 
 For release versions, see the [list on Maven Central](https://central.sonatype.com/artifact/org.vaxcer/vaxcer/versions). To run the example from `main`, [include your local checkout](#build-from-source).
 
@@ -28,6 +33,59 @@ dependencies {
     implementation("org.vaxcer:vaxcer:1.5.0")
 }
 ```
+
+## Your first application
+
+Save this code in `src/main/kotlin/com/example/App.kt`.
+
+```kotlin
+package com.example
+
+import org.vaxcer.core.Service
+import org.vaxcer.runVaxcer
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.GetMapping
+import org.vaxcer.web.annotation.PathVariable
+
+data class Greeting(val message: String)
+
+@Service
+class GreetingService {
+    fun greet(name: String) = Greeting("hello, $name")
+}
+
+@Controller
+class GreetingController(private val service: GreetingService) {
+    @GetMapping("/greet/{name}")
+    suspend fun greet(@PathVariable name: String): Greeting = service.greet(name)
+}
+
+class App
+
+fun main() {
+    runVaxcer<App>().awaitTermination()
+}
+```
+
+`runVaxcer<App>()` scans the package containing `App` and its subpackages. The container injects `GreetingService` into `GreetingController`. A request to `/greet/{name}` returns the `Greeting` as JSON.
+
+Start the server from the project root.
+
+```bash
+./gradlew run
+```
+
+When the startup log shows port `8080`, send a request to `/greet/kim` from another terminal.
+
+```bash
+curl localhost:8080/greet/kim
+```
+
+```json
+{"message":"hello, kim"}
+```
+
+[Database access](./data/rdb/), [Redis](./redis), and [KSP code generation](./ksp) each require a separate module.
 
 ## Manage module versions with the BOM {#bom}
 
@@ -73,59 +131,6 @@ In Maven, import the BOM in `dependencyManagement`.
   </dependency>
 </dependencies>
 ```
-
-## Your first application
-
-Save this code in `src/main/kotlin/com/example/App.kt`.
-
-```kotlin
-package com.example
-
-import org.vaxcer.core.Service
-import org.vaxcer.runVaxcer
-import org.vaxcer.web.annotation.Controller
-import org.vaxcer.web.annotation.GetMapping
-import org.vaxcer.web.annotation.PathVariable
-
-data class Greeting(val message: String)
-
-@Service
-class GreetingService {
-    fun greet(name: String) = Greeting("hello, $name")
-}
-
-@Controller
-class GreetingController(private val service: GreetingService) {
-    @GetMapping("/greet/{name}")
-    suspend fun greet(@PathVariable name: String): Greeting = service.greet(name)
-}
-
-class App
-
-fun main() {
-    runVaxcer<App>().awaitTermination()
-}
-```
-
-`runVaxcer<App>()` scans the package containing `App` and its subpackages. The container injects `GreetingService` into `GreetingController`. A request to `/greet/{name}` returns the `Greeting` as JSON.
-
-Start the server from the project root.
-
-```bash
-./gradlew run
-```
-
-In another terminal, send a request to `/greet/kim`.
-
-```bash
-curl localhost:8080/greet/kim
-```
-
-```json
-{"message":"hello, kim"}
-```
-
-[Database access](./data/rdb/), [Redis](./redis), and [KSP code generation](./ksp) each require a separate module.
 
 ## Development snapshot
 

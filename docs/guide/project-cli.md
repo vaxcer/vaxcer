@@ -2,9 +2,11 @@
 description: vaxcer 명령으로 Gradle 프로젝트를 만들고 첫 요청을 보내는 방법
 ---
 
-# 프로젝트 만들기
+# CLI로 Gradle 프로젝트 만들기
 
-`vaxcer new`는 Gradle Wrapper, 빌드 파일, 앱 진입점, 예제 컨트롤러와 설정 파일을 새 디렉터리에 만듭니다. 생성한 프로젝트는 CLI 없이 빌드하고 실행할 수 있습니다.
+`vaxcer new`는 새 디렉터리에 Gradle 래퍼와 빌드 파일, 앱 진입점, 예제 컨트롤러, 설정 파일을 만듭니다. 프로젝트를 만든 뒤에는 CLI 없이 Gradle 래퍼로 앱을 빌드하고 실행할 수 있습니다.
+
+Maven을 쓰려면 [GitHub 템플릿](./project-templates)으로 프로젝트를 만드세요.
 
 ## CLI 준비
 
