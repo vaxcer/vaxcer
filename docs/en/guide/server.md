@@ -247,7 +247,7 @@ With `graceful`, the server shuts down in the following order.
 3. The server tells open connections to finish.
    - On HTTP/1.1, the server closes idle connections immediately. For active requests, it sends `Connection: close` and closes the connection after the response.
    - On HTTP/2, the server sends `GOAWAY` to stop new streams and closes the connection when the active streams finish.
-   - On HTTP/3, the server sends `GOAWAY` and rejects new request streams. The UDP socket stays open until active requests finish or the grace period expires.
+   - On HTTP/3, the server sends `GOAWAY` and rejects new request streams. To allow retransmissions, it keeps the UDP socket open until all existing QUIC connections close or the grace period expires.
    - WebSocket sessions close with 1001 (Going Away).
 4. The server waits up to `shutdown-grace-period` for requests in progress. After that, it cancels the remaining requests and closes the connections.
 

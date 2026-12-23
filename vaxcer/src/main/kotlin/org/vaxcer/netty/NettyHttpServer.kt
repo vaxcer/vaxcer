@@ -9,6 +9,8 @@ import io.netty.channel.ChannelOption
 import io.netty.channel.ChannelPipeline
 import io.netty.channel.EventLoopGroup
 import io.netty.channel.MultiThreadIoEventLoopGroup
+import io.netty.channel.group.ChannelGroup
+import io.netty.channel.group.ChannelGroupFuture
 import io.netty.channel.group.DefaultChannelGroup
 import io.netty.channel.socket.SocketChannel
 import io.netty.handler.codec.http.HttpObjectAggregator
@@ -312,7 +314,7 @@ internal class NettyHttpServer(
         stopExtensions { beginShutdown() }
         // Stop accepting new connections, then ask open connections to finish their current work and close.
         serverChannel?.close()?.syncUninterruptibly()
-        if (gracePeriod.isPositive()) connections.forEach { it.pipeline().fireUserEventTriggered(DrainEvent) }
+        val quicClosed = if (gracePeriod.isPositive()) beginDrain(connections, udpChannel) else null
 
         // Wait for active requests to finish.
         shutdown.awaitUninterruptibly {
@@ -322,7 +324,7 @@ internal class NettyHttpServer(
         }
         if (runtime.active > 0) log.warn("Cancelling {} requests that exceeded the shutdown grace period", runtime.active)
 
-        // All QUIC connections still need the UDP socket while their responses drain.
+        quicClosed?.awaitUninterruptibly((deadline - System.nanoTime()).coerceAtLeast(0), TimeUnit.NANOSECONDS)
         udpChannel?.close()?.syncUninterruptibly()
         stopExtensions { stop((deadline - System.nanoTime()).coerceAtLeast(0).nanoseconds) }
         // Cancel remaining coroutines and shut down the event loops.
@@ -344,6 +346,12 @@ internal class NettyHttpServer(
     override fun awaitTermination() = shutdown.awaitTermination()
 
     internal companion object {
+        fun beginDrain(connections: ChannelGroup, udp: Channel?): ChannelGroupFuture? {
+            connections.forEach { it.pipeline().fireUserEventTriggered(DrainEvent) }
+            // QUIC write promises complete before the peer acknowledges the response and FIN.
+            return if (udp == null) null else connections.newCloseFuture { it.parent() === udp }
+        }
+
         private val log = LoggerFactory.getLogger(NettyHttpServer::class.java)
         const val IDLE = "idle"
         const val HTTP2_CLOSER = "http2Closer"
