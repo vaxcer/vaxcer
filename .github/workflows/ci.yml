@@ -18,10 +18,10 @@ jobs:
       contents: read
       pull-requests: write
     concurrency:
-      group: module-labels-${{ github.event.pull_request.number }}
+      group: pr-labels-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     steps:
-      - name: Sync Module Labels
+      - name: Sync Pull Request Labels
         uses: actions/labeler@v7
         with:
           sync-labels: true
