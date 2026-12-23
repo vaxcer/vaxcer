@@ -25,7 +25,7 @@ description: PostgreSQL, MySQL, MariaDB, H2, SQL Server, Oracle 연결 설정과
 
 ### 로컬 프로필에서 SQL 컴포넌트 바꾸기
 
-`vaxcer.data.datasource.url`이 없으면 `Database`와 `DatabaseClient`를 등록하지 않습니다. 이 타입이 필요한 컴포넌트가 남아 있으면 앱이 시작되지 않고, 오류 메시지에 빠진 키가 표시됩니다. [`@Profile`](../../di#조건부-vaxel)로 SQL에 의존하는 컴포넌트를 모두 제외하거나 로컬 구현을 제공하세요.
+`vaxcer.data.datasource.url`이 없으면 `Database`와 `DatabaseClient`를 등록하지 않습니다. 이 타입이 필요한 컴포넌트가 남아 있으면 앱이 시작되지 않고, 오류 메시지에 빠진 키가 표시됩니다. [`@Profile`](../../di#조건부-vaxel)로 SQL에 의존하는 컴포넌트를 모두 제외하거나 로컬 구현을 제공하세요.
 
 ```kotlin
 interface BookStore {
@@ -60,7 +60,7 @@ fail-fast = false
 | 경로 | 데이터베이스에 연결할 수 없을 때의 응답 |
 | --- | --- |
 | `/health/live` | 200 |
-| `/health/ready` | 503. [`readiness-include`](../../health#준비-검사-선택)에 `database`가 없으면 이 검사는 준비 상태에 영향을 주지 않습니다. |
+| `/health/ready` | 기본값에서는 등록한 검사를 모두 실행하므로 503. [`readiness-include`](../../health#준비-검사-선택)를 `[]`로 두거나 `database`를 넣어도 503입니다. 다른 검사만 지정하면 데이터베이스 검사는 준비 상태에 영향을 주지 않습니다. |
 | `/health` | 503 |
 
 SQL이 꼭 필요한 배포 환경에서는 기본값 `true`를 유지하세요. URL이 잘못되면 `fail-fast` 값과 관계없이 앱이 시작되지 않습니다. [Flyway 마이그레이션](../flyway)을 켰거나 시작 중에 SQL을 실행하는 코드가 있을 때도 데이터베이스에 연결할 수 없으면 시작에 실패합니다.

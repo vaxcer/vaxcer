@@ -60,7 +60,7 @@ fail-fast = false
 | Path | Response while the database is unreachable |
 | --- | --- |
 | `/health/live` | 200 |
-| `/health/ready` | 503. If [`readiness-include`](../../health#select-the-readiness-checks) omits `database`, this check does not affect readiness. |
+| `/health/ready` | 503 by default, because all registered checks run. The response is also 503 if [`readiness-include`](../../health#select-the-readiness-checks) is `[]` or contains `database`. If it lists only other checks, the database check does not affect readiness. |
 | `/health` | 503 |
 
 Keep the default `true` in deployments that require SQL. An invalid URL still stops startup. So does an enabled [Flyway migration](../flyway) or application code that runs SQL during startup.
