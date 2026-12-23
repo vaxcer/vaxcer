@@ -70,7 +70,9 @@ class PaymentGatewayHealth(private val gateway: PaymentGateway) : HealthIndicato
 }
 ```
 
-검사가 예외를 던지면 `DOWN`과 함께 예외 클래스 이름만 보고합니다. 예외 메시지는 응답에 넣지 않습니다. `details`에 넣은 값은 응답에 그대로 나가므로 비밀번호나 내부 주소를 넣지 마세요.
+검사가 예외를 던지면 `DOWN`과 함께 예외 클래스 이름만 보고합니다. 예외 메시지는 응답에 넣지 않습니다. `details`에 넣은 값은 응답에 포함되므로 비밀번호나 내부 주소를 넣지 마세요.
+
+`Health.details`에는 문자열, 숫자, 불리언, `null`, 리스트, 문자열 키를 쓰는 맵을 넣으세요. 기본 [JSON 코덱](./json)은 `java.time.Instant`, `java.time.Duration`, `java.util.UUID`도 문자열로 변환합니다. 해당 타입의 직렬화기를 등록하면 그 직렬화기를 먼저 사용합니다. 그 밖의 객체는 직렬화기를 지정하거나 JSON으로 표현할 수 있는 값으로 바꿔서 반환하세요. 직렬화기가 없으면 검사 결과가 `UP`이어도 프로브가 HTTP 500을 받을 수 있습니다.
 
 ## 보안 모듈과 함께 쓰기
 

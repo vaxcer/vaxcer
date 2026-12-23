@@ -46,6 +46,7 @@ private fun Project.buildScript(): String = buildString {
     val version = versions.getProperty("vaxcer")
     appendLine("plugins {")
     appendLine("""    kotlin("jvm") version "${versions.getProperty("kotlin")}"""")
+    appendLine("""    kotlin("plugin.serialization") version "${versions.getProperty("kotlin")}"""")
     if (KSP in features) appendLine("""    id("com.google.devtools.ksp") version "${versions.getProperty("ksp")}"""")
     appendLine("    application")
     appendLine("}")

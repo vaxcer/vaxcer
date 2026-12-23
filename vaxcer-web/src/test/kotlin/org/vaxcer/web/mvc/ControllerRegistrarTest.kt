@@ -12,8 +12,7 @@ import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.ResponseEntity
-import org.vaxcer.web.json.JacksonJsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import org.vaxcer.web.routing.Router
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
@@ -28,7 +27,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 
 class ControllerRegistrarTest {
-    private val registrar = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()))
+    private val registrar = ControllerRegistrar(Router(), KotlinxJsonCodec())
 
     class WrongPathVariable {
         @GetMapping("/items/{id}")

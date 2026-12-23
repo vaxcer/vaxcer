@@ -1,29 +1,32 @@
 ---
-description: "Read XML and YAML requests, return CSV and other formats, and serve file and ZIP downloads"
+description: Read JSON and CBOR requests, return CSV and other formats, and serve file and ZIP downloads
 ---
 
 # Request and response formats
 
-By default, the server reads and writes objects as JSON. To respond in another format, annotate the handler or its controller class with `@Produces`. To read a request body in another format, use [`@Consumes`](#request-body). To run the controller below, add the XML and CSV modules to your application’s `build.gradle.kts`.
+By default, the server reads and writes objects as [JSON](./json). To respond in another format, annotate the handler or its controller class with `@Produces`. To read a request body in another format, use [`@Consumes`](#request-body).
+
+The following controller offers JSON and CBOR for one user, and JSON and CSV for the list. Apply the [serialization plugin](./json) and add the CBOR dependency to your application's `build.gradle.kts`.
 
 ```kotlin
 dependencies {
-    implementation("tools.jackson.dataformat:jackson-dataformat-xml")
-    implementation("tools.jackson.dataformat:jackson-dataformat-csv")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-cbor:1.13.0")
 }
 ```
 
 ```kotlin
+import kotlinx.serialization.Serializable
 import org.vaxcer.web.annotation.*
 import org.vaxcer.web.http.MediaType
 
+@Serializable
 data class User(val id: Long, val name: String)
 
 @Controller
 @RequestMapping("/users")
 class UserController(private val users: UserService) {
     @GetMapping("/{id}")
-    @Produces(MediaType.APPLICATION_XML)
+    @Produces(MediaType.APPLICATION_JSON, MediaType.APPLICATION_CBOR)
     suspend fun get(@PathVariable id: Long): User = users.get(id)
 
     @GetMapping
@@ -38,16 +41,11 @@ class UserController(private val users: UserService) {
 
 ## Supported formats {#formats}
 
-To use XML, YAML, CSV, CBOR, or Smile, add its Jackson module to your application. Omit the version. The Jackson BOM that vaxcer brings in supplies it.
-
 | Format | Media types | Return type | Dependency to add |
 |---|---|---|---|
-| JSON | `application/json`, types ending in `+json` | Object | None |
-| XML | `application/xml`, `text/xml`, types ending in `+xml` | Object | `tools.jackson.dataformat:jackson-dataformat-xml` |
-| YAML | `application/yaml`, `application/x-yaml`, `text/yaml` | Object | `tools.jackson.dataformat:jackson-dataformat-yaml` |
-| CSV | `text/csv` | Object or collection of objects | `tools.jackson.dataformat:jackson-dataformat-csv` |
-| CBOR | `application/cbor` | Object | `tools.jackson.dataformat:jackson-dataformat-cbor` |
-| Smile | `application/x-jackson-smile` | Object | `tools.jackson.dataformat:jackson-dataformat-smile` |
+| JSON | `application/json`, types ending in `+json` | Serializable value | None |
+| CSV | `text/csv` | Serializable object or collection of objects | None |
+| CBOR | `application/cbor` | Serializable value | `org.jetbrains.kotlinx:kotlinx-serialization-cbor:1.13.0` |
 | Plain text | `text/plain` | Number, Boolean, enum, UUID, date, or time | None |
 | HTML, JavaScript, CSS, SVG, and others | Any type | `String` | None |
 | Images, PDF, and others | Any type | `ByteArray`, `Path`, `File` | None |
@@ -56,9 +54,17 @@ To use XML, YAML, CSV, CBOR, or Smile, add its Jackson module to your applicatio
 
 The server treats a `String`, `ByteArray`, or file as a finished body and does not convert it. The server sends strings as UTF-8. For example, a handler that returns a string with `@Produces(MediaType.TEXT_HTML)` sends `Content-Type: text/html; charset=UTF-8`. The server skips the charset parameter for SSE, raw bytes, and files.
 
-The application fails to start if the declared return type cannot be written in a format listed in `@Produces`. For `Any` or `ResponseEntity<*>`, the server checks the body type when it handles the request.
+When a handler returns an object and lists CSV or CBOR in `@Produces`, the server checks at startup whether a writer supports the declared return type. If no writer supports it, the application fails to start. For `Any` or `ResponseEntity<*>`, the server checks the body type when it handles the request. The default JSON codec looks up the serializer when it reads a request body or writes a response body.
+
+For generic CSV or CBOR bodies, declare all type arguments. For example, use `List<User>` or `ResponseEntity<List<User>>`. If a handler returns a list as `Any` or `ResponseEntity<*>`, the built-in writers cannot determine the element type. The server selects a format that can encode the list, such as JSON. If none of the declared formats can encode it, the server returns 500.
+
+With `KotlinxJsonCodec`, the built-in CBOR codec uses the serializers you register in the [application's `Json` instance](./json#json-mapper). Use CBOR-compatible serializers for DTOs that you send or receive as CBOR. Types such as `JsonObject` use JSON-only serializers.
+
+The built-in CBOR codec reads and writes `ByteArray` properties as byte strings. If your Kotlin client uses `kotlinx.serialization`, configure it with `Cbor { alwaysUseByteString = true }`.
 
 ## CSV {#csv}
+
+With `KotlinxJsonCodec`, the CSV writer uses the application's `Json` naming strategy and serializers for both column headers and row values. For an `@Contextual` field, register its serializer in the same `Json` instance.
 
 The built-in CSV writer uses UTF-8 by default. To use another charset, set the `charset` parameter in `@Produces`, for example `@Produces("text/csv; charset=EUC-KR")`. If the charset cannot represent a character, the writer replaces it with a substitute such as `?` and does not report an error. For example, `김똠` becomes `김?` in EUC-KR. Use UTF-8 if you must preserve the original values.
 
@@ -72,10 +78,19 @@ graalvmNative {
 }
 ```
 
-The first line contains the column names. Columns come from the properties of the return type, so an empty list still sends the header line. A nested object becomes columns such as `address.city`. A list of plain values becomes one cell separated by semicolons.
+The first line contains the column names. Columns come from the serializer for the declared return type, so an empty list still sends the header line. A nested object becomes columns such as `address.city`. The writer joins plain values in a list with semicolons in one cell. This also applies to value classes that wrap plain values, such as `UInt`.
+
+The CSV writer includes default values even if you set `encodeDefaults = false` for JSON. If a serializer omits a field, the export fails. For example, `@EncodeDefault(EncodeDefault.Mode.NEVER)` omits a field when its value matches the default. Remove the annotation or use a separate type for CSV.
+
+The writer leaves cells empty for `null` values. If a row has only one cell and that cell is empty, the writer emits `""` so CSV readers can distinguish the row from a blank line.
 
 ```kotlin
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class Address(val city: String, val zip: String?)
+
+@Serializable
 data class Contact(val name: String, val address: Address?, val tags: List<String>)
 ```
 
@@ -178,50 +193,40 @@ suspend fun documents(@PathVariable id: Long): ResponseEntity<Flow<ByteArray>> {
 
 ## Request bodies {#request-body}
 
-List the accepted formats in `@Consumes`. The server then reads `@RequestBody` according to the request's `Content-Type`. It can read XML, YAML, CBOR, and Smile with [the same dependencies](#formats).
+List the accepted formats in `@Consumes`. The server then reads `@RequestBody` according to the request's `Content-Type`. To accept CBOR, include [the CBOR dependency](#formats).
 
-Add this method to the `UserController` above. `POST /users` reads JSON or XML and returns the created user as JSON.
+Add this method to the `UserController` above. `POST /users/preview` reads JSON or CBOR and returns the user as JSON.
 
 ```kotlin
-@PostMapping
-@Consumes(MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML)
-suspend fun create(@RequestBody user: User): User = users.create(user)
+@PostMapping("/preview")
+@Consumes(MediaType.APPLICATION_JSON, MediaType.APPLICATION_CBOR)
+fun preview(@RequestBody user: User): User = user
 ```
 
+For example, read an existing user as CBOR and send those bytes to the handler.
+
 ```sh
-curl -H 'Content-Type: application/xml' -d '<User><id>1</id><name>Kim</name></User>' http://localhost:8080/users
+curl -s -H 'Accept: application/cbor' http://localhost:8080/users/1 -o user.cbor
+curl -H 'Content-Type: application/cbor' --data-binary @user.cbor http://localhost:8080/users/preview
 ```
 
 - A format that is not listed returns 415. Malformed input returns 400.
 - A request without a `Content-Type` is read as the first listed format.
 - Without `@Consumes`, objects are read from JSON only. Handlers that take a `String` or `ByteArray` read the text or bytes directly.
 - `@Consumes` on a method replaces the one on its class. It also applies to `String` and `ByteArray` bodies.
-- XML external entities and DTD entities are not expanded.
 - CSV bodies are not converted to objects. Accept a `String` or `Flow<String>` and parse it yourself.
 
-## Add a format or replace a mapper {#custom}
+## Add a format {#custom}
 
-Register a `JacksonBodyCodec` Vaxel for any format with a Jackson mapper. It applies to both requests and responses. If you give it the media types of a built-in format, it replaces the built-in mapper. This configuration omits `null` fields from XML.
+To handle objects in XML, YAML, Smile, or another format, register a `MessageBodyWriter` Vaxel for responses and a `MessageBodyReader` Vaxel for requests. Use the library of your choice in each implementation. A reader must throw `BindingException` for malformed input. Declare its media types in `@Consumes`.
 
-```kotlin
-@Configuration
-class XmlConfig {
-    @Vaxel
-    fun xmlCodec(): JacksonBodyCodec = JacksonBodyCodec(
-        XmlMapper.builder()
-            .addModule(KotlinModule.Builder().build())
-            .changeDefaultPropertyInclusion { it.withValueInclusion(JsonInclude.Include.NON_NULL) }
-            .build(),
-        MediaType.APPLICATION_XML, MediaType.TEXT_XML,
-    )
-}
-```
-
-The [`JsonMapper` configuration](./json#json-mapper) applies only to JSON.
-
-For any other conversion, implement `MessageBodyWriter` for responses or `MessageBodyReader` for requests. This example writes a `Contact` as a vCard.
+This example writes a `Contact` as a vCard.
 
 ```kotlin
+import org.vaxcer.core.Component
+import org.vaxcer.web.mvc.MessageBodyWriter
+import kotlin.reflect.KType
+
 @Component
 class VCardWriter(private val cards: VCardFormatter) : MessageBodyWriter {
     override val mediaTypes = listOf("text/vcard")
@@ -231,4 +236,4 @@ class VCardWriter(private val cards: VCardFormatter) : MessageBodyWriter {
 }
 ```
 
-If several writers support the same format and type, the one with the lowest [`@Order`](./di) value applies. To change JSON encoding, register a `JsonCodec` Vaxel. The application fails to start if a `MessageBodyWriter` or `MessageBodyReader` declares a JSON media type.
+If several writers support the same format and type, the one with the lowest [`@Order`](./di) value applies. To change JSON encoding, register a [`JsonCodec` Vaxel](./json#custom-codec). The application fails to start if a `MessageBodyWriter` or `MessageBodyReader` declares a JSON media type.

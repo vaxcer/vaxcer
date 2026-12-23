@@ -8,6 +8,7 @@ import org.vaxcer.core.container.VaxelDefinition
 import org.vaxcer.core.env.Environment
 import org.vaxcer.core.env.EnvironmentLoader
 import org.vaxcer.core.health.HealthIndicator
+import org.vaxcer.core.json.defaultJson
 import org.vaxcer.core.sortedByOrder
 import org.vaxcer.graphql.GraphQlModule
 import org.vaxcer.mail.MailModule
@@ -35,9 +36,8 @@ import org.vaxcer.web.filter.ForwardedHeadersFilter
 import org.vaxcer.web.filter.WebFilter
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.MultipartConfig
-import org.vaxcer.web.json.JacksonJsonCodec
 import org.vaxcer.web.json.JsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import org.vaxcer.web.mvc.ArgumentResolver
 import org.vaxcer.web.mvc.ControllerRegistrar
 import org.vaxcer.web.mvc.GeneratedInvokers
@@ -55,11 +55,11 @@ import org.vaxcer.web.routing.routes
 import org.vaxcer.web.server.HttpServer
 import org.vaxcer.web.server.ServerConfig
 import org.vaxcer.web.server.Transport
+import org.vaxcer.web.template.TemplateEngine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
-import org.vaxcer.web.template.TemplateEngine
-import tools.jackson.databind.json.JsonMapper
+import kotlinx.serialization.json.Json
 import kotlin.reflect.KClass
 import kotlin.reflect.full.findAnnotation
 import kotlin.time.Duration
@@ -145,7 +145,7 @@ public fun vaxcer(block: VaxcerBuilder.() -> Unit): HttpServer {
     val builder = VaxcerBuilder().apply(block)
     require(builder.mode == ApplicationMode.WEB) { "Use runVaxcer for worker mode" }
     val settings = builder.resolveSettings()
-    val codec = JacksonJsonCodec(defaultJsonMapper())
+    val codec = KotlinxJsonCodec()
     val router = Router().apply { builder.routeBlocks.forEach { routes(it) } }
     builder.configureBlocking(settings.blocking)
     val webHandler = WebHandler(
@@ -464,9 +464,9 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
 
     /** Fallback Vaxels used unless the application registers a matching type. */
     private fun registerFrameworkDefaults(container: VaxelContainer, startup: StartupLogger?) {
-        container.register(VaxelDefinition("jsonMapper", JsonMapper::class, fallback = true, source = "Vaxcer default") { defaultJsonMapper() })
-        container.register(VaxelDefinition("jsonCodec", JacksonJsonCodec::class, fallbackFor = JsonCodec::class, source = "Vaxcer default") { resolver ->
-            JacksonJsonCodec(resolver.resolve(InjectionPoint(JsonMapper::class))!!)
+        container.register(VaxelDefinition("vaxcerJson", Json::class, fallback = true, source = "Vaxcer default") { defaultJson() })
+        container.register(VaxelDefinition("jsonCodec", KotlinxJsonCodec::class, fallbackFor = JsonCodec::class, source = "Vaxcer default") { resolver ->
+            KotlinxJsonCodec(resolver.resolve(InjectionPoint(Json::class))!!)
         })
         container.register(VaxelDefinition("errorHandler", DefaultErrorHandler::class, fallbackFor = ErrorHandler::class, source = "Vaxcer default") { resolver ->
             val problemDetails = container.environment.property<Boolean>("vaxcer.server.problem-details") == true

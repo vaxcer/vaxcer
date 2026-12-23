@@ -1,5 +1,6 @@
 package org.vaxcer.samples.hello
 
+import kotlinx.serialization.Serializable
 import org.vaxcer.core.Repository
 import org.vaxcer.core.Service
 import org.vaxcer.web.annotation.Blocking
@@ -18,8 +19,10 @@ import org.vaxcer.web.http.StandardHttpStatus
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-
+@Serializable
 data class User(val id: Long, val name: String)
+
+@Serializable
 data class CreateUserRequest(val name: String)
 
 @Repository

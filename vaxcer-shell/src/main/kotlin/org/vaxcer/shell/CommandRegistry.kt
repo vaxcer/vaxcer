@@ -22,6 +22,8 @@ internal class Invocation(
     private val method: KFunction<*>,
     private val arguments: Map<KParameter, Any?>,
 ) {
+    val returnType get() = method.returnType
+
     suspend fun invoke(receiver: Any): Any? = try {
         method.callSuspendBy(arguments + (method.instanceParameter!! to receiver))
     } catch (e: InvocationTargetException) {

@@ -1,13 +1,15 @@
 package org.vaxcer.web.client
 
+import kotlinx.serialization.Serializable
+import kotlinx.coroutines.test.runTest
 import org.vaxcer.web.error.BindingException
 import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpStatus
-import org.vaxcer.web.json.JacksonJsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import org.junit.jupiter.api.Test
 import java.net.URI
+import kotlin.reflect.typeOf
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -15,7 +17,7 @@ import kotlin.test.assertIs
 
 class ClientResponseTest {
     private val uri = URI.create("https://example.test/count")
-    private val codec = JacksonJsonCodec(defaultJsonMapper())
+    private val codec = KotlinxJsonCodec()
 
     private fun response(text: String) =
         ClientResponse(HttpMethod.GET, uri, HttpStatus.OK, HttpHeaders(), text.encodeToByteArray(), codec)
@@ -61,7 +63,27 @@ class ClientResponseTest {
         assertFailsWith<WebClientDecodingException> { empty.body<Int>() }
     }
 
+    @Test
+    fun `the response type determines whether a JSON array can contain null`() {
+        val result = response("[null]")
+        assertEquals(listOf(null), result.body<List<String?>>())
+        assertFailsWith<WebClientDecodingException> { result.body<List<String>>() }
+    }
+
+    @Serializable
     data class Item(val name: String)
+
+    @Test
+    fun `retrieveOrNull allows a null body and preserves list element nullability`() = runTest {
+        val interceptor = ClientInterceptor { request, _ -> response(if (request.url.path == "/item") "null" else "[null]") }
+        WebClient.create("https://example.test", interceptors = listOf(interceptor)).use { client ->
+            assertEquals(null, client.get("/item").retrieveOrNull<Item>())
+            assertEquals(null, client.get("/item").retrieveOrNull(typeOf<Item>()))
+            assertEquals(listOf(null), client.get("/items").retrieveOrNull<List<Item?>>())
+            assertFailsWith<WebClientDecodingException> { client.get("/items").retrieveOrNull<List<Item>>() }
+            assertFailsWith<WebClientDecodingException> { client.get("/items").retrieveOrNull(typeOf<List<Item>>()) }
+        }
+    }
 
     @Test
     fun `a JSON null satisfies only a nullable type`() {

@@ -8,6 +8,8 @@ Use `@HttpClient` to declare an external HTTP API as an interface. Inject a `Web
 
 Both use the JDK's nonblocking `HttpClient`. The calling coroutine resumes when the response arrives. Cancelling the coroutine cancels the HTTP request. By default, outgoing calls carry the current request ID in the `X-Request-Id` header.
 
+The injected clients share the application’s [JSON codec](./json). With the default codec, apply the serialization plugin and annotate DTOs such as `User` and `CreateUser` with `@Serializable`.
+
 ## @HttpClient
 
 [KSP](./ksp#validation) checks mappings at build time.
@@ -72,6 +74,7 @@ class PaymentGateway(webClient: WebClient) {
 
 - Pass one argument for each URI placeholder, such as `{name}`. The client URL-encodes each argument and fills the placeholders in order.
 - Use `body(value)` for JSON, `body(bytes, contentType)` for bytes, and `textBody(text)` for text.
+- For generic or polymorphic request bodies, pass the declared type to `WebClient`, as in `body(pets, typeOf<List<Pet>>())`. Import `kotlin.reflect.typeOf`. An `@HttpClient` method supplies the declared parameter type automatically.
 - `textBody(text, contentType)` encodes the text using the `charset` in `contentType`. If you omit `charset`, the client uses UTF-8 and adds `charset=UTF-8` to `text/*` headers except `text/event-stream`. An invalid or unsupported charset name causes `textBody` to throw `IllegalArgumentException` before the client sends the request.
 - `retrieve<T>()` reads the body of a successful response. For a non-2xx response, it throws `WebClientResponseException`. Inspect the exception's `status`, `headers`, and `body` properties for details.
 - `exchange()` returns a `ClientResponse` for any status. Use `body<T>()` or `bodyAsString()` to read the body and `requireSuccess()` to check the status.
@@ -96,7 +99,9 @@ import org.vaxcer.web.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class Order(val id: Long, val amount: Int)
 
 @HttpClient(url = "\${services.orders.url}")
@@ -140,7 +145,9 @@ import org.vaxcer.web.http.ServerSentEvent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class Price(val symbol: String, val amount: Long)
 
 @HttpClient(url = "\${services.market.url}")

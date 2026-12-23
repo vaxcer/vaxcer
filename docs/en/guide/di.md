@@ -99,8 +99,8 @@ Register a Vaxel of one of these types to replace the framework default.
 
 | Type | Default |
 |---|---|
-| `JsonMapper` | Jackson 3 mapper with the Kotlin module |
-| `JsonCodec` | `JacksonJsonCodec` |
+| `Json` | [`defaultJson()`](./json#json-mapper) |
+| `JsonCodec` | [`KotlinxJsonCodec`](./json#custom-codec) |
 | `ErrorHandler` | `DefaultErrorHandler` |
 | `EventPublisher` | [In-process event dispatch](#application-events) |
 | `WebClient` | Client configured from `vaxcer.http.client.*` |

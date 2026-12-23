@@ -21,13 +21,24 @@ class OpenApiResourceTest {
     }
 
     @Test
+    fun `validation ignores a single leading UTF-8 BOM and preserves the file bytes`() {
+        val content = "\uFEFF{}"
+        assertContentEquals(content.encodeToByteArray(), readOpenApiResource("classpath:/orders.json", resource(content)))
+    }
+
+    private fun resource(content: String) = object : ClassLoader(null) {
+        override fun getResourceAsStream(name: String) = content.byteInputStream()
+    }
+
+    @Test
     fun `source must contain a single complete JSON object`() {
         val source = "classpath:/orders.json"
-        for (content in listOf("", "[]", """{"paths":}""", """{"paths":{}""", "{} {}", "{} trailing")) {
-            val loader = object : ClassLoader(null) {
-                override fun getResourceAsStream(name: String) = content.byteInputStream()
-            }
-            val error = assertFailsWith<IllegalArgumentException> { readOpenApiResource(source, loader) }
+        val invalid = listOf(
+            "", "[]", """{"paths":}""", """{"paths":invalid}""", """{"paths":{}""", "{} {}", "{} trailing",
+            """{"paths":invalid,"paths":{}}""", "\uFEFF\uFEFF{}",
+        )
+        for (content in invalid) {
+            val error = assertFailsWith<IllegalArgumentException>(content) { readOpenApiResource(source, resource(content)) }
             assertTrue(error.message.orEmpty().contains(source))
         }
     }

@@ -97,6 +97,9 @@ The server also exposes a link:docs/en/guide/health.md[health endpoint] at `GET 
 |Create a Gradle project locally
 |Use the link:docs/en/guide/project-cli.md[vaxcer CLI] to choose a package name and optional features.
 
+|Read and write JSON
+|For data classes, apply the link:docs/en/guide/json.md[Kotlin serialization plugin] and annotate each JSON type with `@Serializable`. Register a `JsonCodec` Vaxel to use a different JSON library.
+
 |Inject a service
 |In the sample app, vaxcer injects `UserService` through the link:samples/hello/src/main/kotlin/org/vaxcer/samples/hello/Users.kt[`UserController` constructor].
 

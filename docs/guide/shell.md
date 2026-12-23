@@ -6,6 +6,8 @@ description: 로컬 셸이나 스크립트에서 Vaxcer 명령 실행하기
 
 Kotlin 앱에 `vaxcer-shell`을 추가하면 서비스에 명령을 보낼 수 있습니다. 독립 실행 명령은 앱의 설정, 프로필, 생성자 주입을 그대로 사용합니다. HTTP 포트를 열거나 백그라운드 워커를 시작하지 않습니다.
 
+아래 `User` 객체를 JSON으로 출력하려면 [직렬화 플러그인](./json)을 적용하세요.
+
 ```kotlin
 dependencies {
     implementation("org.vaxcer:vaxcer-shell:1.5.0")
@@ -28,9 +30,11 @@ import org.vaxcer.shell.runShell
 import kotlin.system.exitProcess
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
+import kotlinx.serialization.Serializable
 
 class App
 
+@Serializable
 data class User(val id: Long, val name: String)
 
 @Service

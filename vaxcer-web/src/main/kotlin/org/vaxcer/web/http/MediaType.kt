@@ -7,7 +7,6 @@ public object MediaType {
     public const val APPLICATION_XML: String = "application/xml"
     public const val APPLICATION_YAML: String = "application/yaml"
     public const val APPLICATION_CBOR: String = "application/cbor"
-    public const val APPLICATION_SMILE: String = "application/x-jackson-smile"
     public const val APPLICATION_PDF: String = "application/pdf"
     public const val APPLICATION_ZIP: String = "application/zip"
     public const val APPLICATION_OCTET_STREAM: String = "application/octet-stream"

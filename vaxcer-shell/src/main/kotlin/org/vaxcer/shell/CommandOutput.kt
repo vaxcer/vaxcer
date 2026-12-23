@@ -4,18 +4,28 @@ import org.vaxcer.web.json.JsonCodec
 import kotlinx.coroutines.flow.Flow
 import java.io.IOException
 import java.io.PrintStream
+import kotlin.reflect.KType
 
 internal enum class OutputFormat { TEXT, TABLE, JSON, NDJSON }
 
 /** Emits each stream element immediately. A table keeps only the current column names. */
 internal class CommandOutput(private val codec: JsonCodec, private val out: PrintStream) {
-    suspend fun write(result: Any?, requested: OutputFormat?) {
+    suspend fun write(result: Any?, requested: OutputFormat?, returnType: KType? = null) {
         if (result === Unit) return
         val format = requested ?: when (result) {
             is Flow<*> -> OutputFormat.NDJSON
             is Iterable<*> -> OutputFormat.TABLE
             else -> OutputFormat.TEXT
         }
+        val rowType = if (result !is Flow<*> && result !is Iterable<*>) returnType else when (returnType?.classifier) {
+            Flow::class -> returnType.arguments.singleOrNull()?.type
+            Iterable::class, Collection::class, List::class, Set::class,
+            ArrayList::class, HashSet::class, LinkedHashSet::class ->
+                if (format == OutputFormat.JSON) returnType else returnType.arguments.singleOrNull()?.type
+            else -> null
+        }
+        fun encode(row: Any?) = if (rowType == null) codec.write(row) else codec.write(row, rowType)
+
         val array = result is Flow<*> && format == OutputFormat.JSON
         if (array) out.print("[")
         var first = true
@@ -24,7 +34,7 @@ internal class CommandOutput(private val codec: JsonCodec, private val out: Prin
             when (format) {
                 OutputFormat.TEXT -> out.println(row)
                 OutputFormat.TABLE -> {
-                    val fields = columns(row)
+                    val fields = columns(encode(row))
                     if (fields.keys != header) {
                         header = fields.keys.toSet()
                         out.println(fields.keys.joinToString("\t", transform = ::cell))
@@ -33,7 +43,7 @@ internal class CommandOutput(private val codec: JsonCodec, private val out: Prin
                 }
                 OutputFormat.JSON, OutputFormat.NDJSON -> {
                     if (array && !first) out.print(",")
-                    out.write(codec.write(row))
+                    out.write(encode(row))
                     if (!array) out.println()
                 }
             }
@@ -52,8 +62,8 @@ internal class CommandOutput(private val codec: JsonCodec, private val out: Prin
         }
     }
 
-    private fun columns(row: Any?): Map<String, Any?> {
-        val value = codec.read(codec.write(row), Any::class.java)
+    private fun columns(bytes: ByteArray): Map<String, Any?> {
+        val value = codec.read(bytes, Any::class.java)
         return if (value is Map<*, *>) value.entries.associate { it.key.toString() to it.value }
         else mapOf("value" to value)
     }

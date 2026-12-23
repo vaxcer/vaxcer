@@ -6,13 +6,15 @@ import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
+import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
 import kotlin.reflect.KParameter
+import kotlin.reflect.full.callSuspendBy
 import kotlin.reflect.jvm.javaMethod
 
 /**
  * Invokes handler methods. When `vaxcer-ksp` supplies a [GeneratedInvoker], it calls the handler directly.
- * Otherwise it invokes the Java [Method]. Both paths avoid kotlin-reflect during request processing.
+ * Otherwise it invokes the Java [Method]. Value class signatures need Kotlin reflection to box and unbox values.
  *
  * - Suspend functions receive the current continuation as their final [Continuation] parameter.
  * - For [ArgumentBinder.Missing], the reflective path invokes the compiler's `name$default` method on the declaration that supplies the defaults.
@@ -29,9 +31,13 @@ internal class MethodInvoker(
     private val method: Method = function.javaMethod
         ?: throw IllegalStateException("${function.name}: JVM method not found")
     private val isSuspend = function.isSuspend
+    private val valueClassFunction = function.takeIf {
+        generated == null && ((it.returnType.classifier as? KClass<*>)?.isValue == true ||
+            it.parameters.any { p -> (p.type.classifier as? KClass<*>)?.isValue == true })
+    }
     private val valueParameterCount = function.parameters.count { it.kind == KParameter.Kind.VALUE }
     private val defaultsMethod: Method? =
-        if (generated == null && function.parameters.any { it.isOptional }) findDefaultsMethod() else null
+        if (generated == null && valueClassFunction == null && function.parameters.any { it.isOptional }) findDefaultsMethod() else null
 
     init {
         method.isAccessible = true
@@ -44,6 +50,17 @@ internal class MethodInvoker(
     private suspend fun call(args: Array<Any?>): Any? =
         if (generated != null) {
             generated.invoke(target, args)
+        } else if (valueClassFunction != null) {
+            val parameters = valueClassFunction.parameters
+            val values = buildMap {
+                put(parameters.first(), target)
+                args.forEachIndexed { index, arg -> if (arg !== ArgumentBinder.Missing) put(parameters[index + 1], arg) }
+            }
+            try {
+                valueClassFunction.callSuspendBy(values)
+            } catch (e: InvocationTargetException) {
+                throw e.targetException
+            }
         } else if (isSuspend) {
             suspendCoroutineUninterceptedOrReturn { continuation -> reflectCall(args, continuation) }
         } else {

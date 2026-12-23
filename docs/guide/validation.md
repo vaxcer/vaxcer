@@ -20,6 +20,8 @@ dependencies {
 
 컨트롤러를 앱 클래스와 같은 패키지 또는 하위 패키지에 두세요. Kotlin 데이터 클래스에서는 `@field:`로 필드에 제약 조건을 붙이세요. 중첩 객체의 필드까지 검사하려면 그 객체를 담은 프로퍼티에 `@field:Valid`를 붙이세요.
 
+`CreateUser`를 선언한 모듈에 [직렬화 플러그인](./json)을 적용하세요.
+
 ```kotlin
 package com.example
 
@@ -30,7 +32,9 @@ import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class CreateUser(
     @field:NotBlank val name: String,
     @field:Email(message = "Enter a valid email address") val email: String,

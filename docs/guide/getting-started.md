@@ -21,6 +21,7 @@ Gradle 래퍼가 있는 프로젝트의 `build.gradle.kts`에 다음 설정을 �
 // build.gradle.kts
 plugins {
     kotlin("jvm") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0"
     application
 }
 
@@ -41,12 +42,14 @@ dependencies {
 ```kotlin
 package com.example
 
+import kotlinx.serialization.Serializable
 import org.vaxcer.core.Service
 import org.vaxcer.runVaxcer
 import org.vaxcer.web.annotation.Controller
 import org.vaxcer.web.annotation.GetMapping
 import org.vaxcer.web.annotation.PathVariable
 
+@Serializable
 data class Greeting(val message: String)
 
 @Service
@@ -67,7 +70,7 @@ fun main() {
 }
 ```
 
-`runVaxcer<App>()`은 `App`의 패키지와 하위 패키지를 스캔합니다. `GreetingController`는 생성자로 `GreetingService`를 받고, `/greet/{name}` 요청에 `Greeting`을 JSON으로 반환합니다.
+직렬화 플러그인은 `@Serializable`을 붙인 `Greeting` 클래스의 [JSON 직렬화기](./json)를 생성합니다. `runVaxcer<App>()`은 `App`의 패키지와 하위 패키지를 스캔합니다. `GreetingController`는 생성자로 `GreetingService`를 받고, `/greet/{name}` 요청에 `Greeting`을 JSON으로 반환합니다.
 
 프로젝트 루트에서 서버를 시작하세요.
 
@@ -251,7 +254,7 @@ vaxcer를 빌드하려면 JDK 25가 필요합니다. 애플리케이션은 Java 
 |---|---|
 | kotlinx-coroutines | 1.11.0 |
 | Netty | 4.2.22.Final |
-| Jackson | 3.3.0 (`tools.jackson`, Jackson 2와 패키지가 다릅니다) |
+| kotlinx-serialization-json | 1.13.0 |
 | SLF4J | 2.x API. `vaxcer`의 기본 런타임 구현은 Logback입니다. [구현체 교체](#replace-the-logging-provider) |
 
 Linux용 epoll과 macOS용 kqueue 네이티브 라이브러리는 각각 x86_64와 aarch64용으로 제공됩니다. 그 밖의 환경에서는 NIO를 사용합니다.

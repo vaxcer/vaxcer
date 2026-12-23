@@ -12,8 +12,8 @@ import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.HttpStatus
 import org.vaxcer.web.http.RequestBodyStream
 import org.vaxcer.web.http.RequestIds
-import org.vaxcer.web.json.JacksonJsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.JsonCodec
+import org.vaxcer.web.json.KotlinxJsonCodec
 import org.vaxcer.web.mvc.ControllerRegistrar
 import org.vaxcer.web.mvc.validateParametersWith
 import org.vaxcer.web.routing.ApiVersionConfig
@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.slf4j.MDCContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import tools.jackson.databind.json.JsonMapper
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
@@ -40,20 +39,20 @@ import kotlin.time.toKotlinDuration
  */
 public class ControllerTestClient private constructor(
     controllers: Array<out Any>,
-    private val mapper: JsonMapper,
+    private val codec: JsonCodec,
     apiVersion: ApiVersionConfig?,
     configure: ControllerRegistrar.() -> Unit,
 ) {
-    public constructor(vararg controllers: Any, mapper: JsonMapper = defaultJsonMapper(), apiVersion: ApiVersionConfig? = null) :
-        this(controllers, mapper, apiVersion, configure = {})
+    public constructor(vararg controllers: Any, codec: JsonCodec = KotlinxJsonCodec(), apiVersion: ApiVersionConfig? = null) :
+        this(controllers, codec, apiVersion, configure = {})
 
     /** Enables Jakarta Validation before registering the controllers. The caller owns the validator. */
     public constructor(
         vararg controllers: Any,
-        mapper: JsonMapper = defaultJsonMapper(),
+        codec: JsonCodec = KotlinxJsonCodec(),
         validator: Validator,
         apiVersion: ApiVersionConfig? = null,
-    ) : this(controllers, mapper, apiVersion, configure = { validateParametersWith(validator) })
+    ) : this(controllers, codec, apiVersion, configure = { validateParametersWith(validator) })
 
     private val handler: WebHandler
     private val requestIds = RequestIds()
@@ -61,7 +60,6 @@ public class ControllerTestClient private constructor(
     init {
         require(controllers.isNotEmpty()) { "Supply at least one controller" }
         val router = Router()
-        val codec = JacksonJsonCodec(mapper)
         val registrar = ControllerRegistrar(router, codec).apply(configure)
         controllers.forEach(registrar::register)
         handler = WebHandler(router, DefaultErrorHandler(codec), emptyList(), null, apiVersion = apiVersion)
@@ -83,7 +81,7 @@ public class ControllerTestClient private constructor(
         val response = exchange(method, path, body, configure)
         check(response.stream == null) { "Streaming response from $method $path. Use exchange() to collect it" }
         val headers = response.headers.names.associateWith { response.headers.getAll(it) }
-        return TestResponse("$method $path", response.status.code, headers, response.body, mapper)
+        return TestResponse("$method $path", response.status.code, headers, response.body, codec)
     }
 
     /**
@@ -97,7 +95,7 @@ public class ControllerTestClient private constructor(
         body: Any? = null,
         configure: TestRequest.() -> Unit = {},
     ): HttpResponse {
-        val input = testRequest(mapper, body, configure)
+        val input = testRequest(codec, body, configure)
         val request = try {
             input.toRequest(method, path, handler::acceptsStreamingBody)
         } catch (_: IllegalArgumentException) {

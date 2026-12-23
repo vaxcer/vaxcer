@@ -1,9 +1,7 @@
 package org.vaxcer.openapi
 
-import com.fasterxml.jackson.annotation.JsonIgnore
-import com.fasterxml.jackson.annotation.JsonProperty
-import com.fasterxml.jackson.annotation.JsonTypeInfo
 import org.vaxcer.core.convert.StringConverters
+import org.vaxcer.core.json.defaultJson
 import org.vaxcer.core.pagination.PageRequest
 import org.vaxcer.web.annotation.Consumes
 import org.vaxcer.web.annotation.CookieValue
@@ -26,26 +24,30 @@ import org.vaxcer.web.http.ResponseEntity
 import org.vaxcer.web.http.ServerSentEvent
 import org.vaxcer.web.http.statusAllowsBody
 import org.vaxcer.web.json.JsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.isConcrete
+import org.vaxcer.web.json.toJsonValue
 import org.vaxcer.web.mvc.HandlerInfo
 import org.vaxcer.web.routing.ApiVersionConfig
 import org.vaxcer.web.routing.Route
 import org.vaxcer.web.template.View
 import kotlinx.coroutines.flow.Flow
-import tools.jackson.core.JacksonException
-import tools.jackson.databind.DeserializationFeature
-import tools.jackson.databind.JsonNode
-import tools.jackson.databind.json.JsonMapper
-import tools.jackson.databind.node.ArrayNode
-import tools.jackson.databind.node.BinaryNode
-import tools.jackson.databind.node.BooleanNode
-import tools.jackson.databind.node.DecimalNode
-import tools.jackson.databind.node.MissingNode
-import tools.jackson.databind.node.NullNode
-import tools.jackson.databind.node.NumericIntNode
-import tools.jackson.databind.node.NumericNode
-import tools.jackson.databind.node.ObjectNode
-import tools.jackson.databind.node.StringNode
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Transient
+import kotlinx.serialization.descriptors.PolymorphicKind
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.StructureKind
+import kotlinx.serialization.descriptors.elementNames
+import kotlinx.serialization.json.ClassDiscriminatorMode
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonClassDiscriminator
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.serializerOrNull
+import org.slf4j.LoggerFactory
 import java.io.File
 import java.math.BigDecimal
 import java.math.BigInteger
@@ -63,6 +65,7 @@ import kotlin.reflect.KType
 import kotlin.reflect.KTypeParameter
 import kotlin.reflect.KTypeProjection
 import kotlin.reflect.KVisibility
+import kotlin.reflect.full.allSupertypes
 import kotlin.reflect.full.createType
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.findAnnotations
@@ -95,7 +98,7 @@ internal const val DEFAULT_SPEC_VERSION: String = "3.1.0"
  *
  * - Controller routes contribute parameters, request bodies, and response schemas from their Kotlin signatures.
  * - Lambda routes contribute their method, path, and path variables only.
- * - Classes become schemas under `components/schemas`, with properties named as Jackson serializes them.
+ * - Classes become schemas under `components/schemas`, with the JSON names from their serializers.
  * - [ApiOperation], [ApiResponse], and [Schema] add descriptions, extra responses, and examples. `@Deprecated` marks an operation deprecated.
  */
 public class OpenApiGenerator(private val specVersion: String, private val info: OpenApiInfo = OpenApiInfo()) {
@@ -107,6 +110,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
 
     /** Where requests name the API version. A versioned route then documents that header or query parameter. */
     internal var apiVersion: ApiVersionConfig? = null
+    internal var json: Json = defaultJson()
 
     init {
         require(specVersion == DEFAULT_SPEC_VERSION || isOpenApi32) {
@@ -208,7 +212,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                 val classifier = parameter.type.classifier as? KClass<*>
                 val collection = classifier in COLLECTIONS
                 val doc = parameter.findAnnotation<Schema>()
-                fun parameterSchema() = withValidationConstraints(schema(parameter.type), parameter.annotations)
+                fun parameterSchema() = withValidationConstraints(schema(parameter.type, jsonNames = false), parameter.annotations)
                 fun requiredQueryOrHeader() =
                     if (collection) requiresCollectionInput(parameter.annotations, missingIsNull = !required) else required
                 parameter.findAnnotation<PathVariable>()?.let {
@@ -329,7 +333,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                 }
             }
             else -> {
-                val jsonSchema = if (ref.isEmpty()) withValidationConstraints(schema(type), annotations) else schemaReference(ref)
+                val jsonSchema = if (ref.isEmpty()) valueSchema(type, annotations) else schemaReference(ref)
                 mapOf("application/json" to mapOf("schema" to jsonSchema))
             }
         }
@@ -377,7 +381,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         put("description", response.description.ifEmpty { describe(response.status) })
         if (response.headers.isNotEmpty()) put("headers", response.headers.associate { header ->
             header.name to buildMap {
-                put("schema", schema(header.type.starProjectedType))
+                put("schema", schema(header.type.starProjectedType, jsonNames = false))
                 if (header.description.isNotEmpty()) put("description", header.description)
                 if (header.required) put("required", true)
             }
@@ -405,8 +409,8 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         if (media.examples.isEmpty()) return@buildMap
         put("examples", media.examples.associate { example ->
             val value = try {
-                schemaMapper.readValue(example.value, Any::class.java)
-            } catch (error: JacksonException) {
+                parseOpenApiJson(example.value).toJsonValue()
+            } catch (error: IllegalArgumentException) {
                 throw IllegalArgumentException("Invalid JSON in OpenAPI example '${example.name}' for response $status (${media.mediaType})", error)
             }
             example.name to buildMap {
@@ -479,17 +483,17 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
     }
 
     /** Returns the JSON schema of [type], registering class schemas as components. */
-    internal fun schema(type: KType): Map<String, Any?> {
+    internal fun schema(type: KType, jsonNames: Boolean = true): Map<String, Any?> {
         val classifier = type.classifier as? KClass<*> ?: return emptyMap()
         simpleSchema(classifier)?.let { return it }
-        if (JsonNode::class.java.isAssignableFrom(classifier.java)) return treeSchema(classifier.java)
         if (classifier.java.isEnum) {
-            return mapOf("type" to "string", "enum" to classifier.java.enumConstants.map { (it as Enum<*>).name })
+            val names = if (jsonNames) descriptor(type)?.elementNames?.toList() else null
+            return mapOf("type" to "string", "enum" to (names ?: classifier.java.enumConstants.map { (it as Enum<*>).name }))
         }
         val arguments = type.arguments.map { it.type }
-        if (classifier.java.isArray) return mapOf("type" to "array", "items" to (arguments.firstOrNull()?.let(::valueSchema) ?: emptyMap()))
-        if (classifier == Flow::class || classifier.isSubclassOf(Iterable::class)) {
-            val items = arguments.firstOrNull()?.let(::valueSchema) ?: emptyMap()
+        if (classifier.java.isArray || classifier == Flow::class || classifier == Sequence::class || classifier.isSubclassOf(Iterable::class)) {
+            val items = arguments.firstOrNull()?.let { if (jsonNames) valueSchema(it) else schema(it, jsonNames = false) }
+                ?: classifier.java.componentType?.let { simpleSchema(it.kotlin) } ?: emptyMap()
             return if (classifier.isSubclassOf(Set::class)) mapOf("type" to "array", "items" to items, "uniqueItems" to true)
             else mapOf("type" to "array", "items" to items)
         }
@@ -499,28 +503,20 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         if (classifier == Any::class || classifier.java.isInterface && !classifier.isSealed && classifier.typeParameters.isEmpty() && classifier.memberProperties.isEmpty()) {
             return emptyMap()
         }
-        return mapOf("\$ref" to "#/components/schemas/${component(classifier, arguments)}")
+        return mapOf("\$ref" to "#/components/schemas/${component(classifier, type)}")
     }
 
-    private fun treeSchema(node: Class<*>): Map<String, Any?> = when {
-        ObjectNode::class.java.isAssignableFrom(node) -> mapOf("type" to "object")
-        ArrayNode::class.java.isAssignableFrom(node) -> mapOf("type" to "array", "items" to emptyMap<String, Any?>())
-        StringNode::class.java.isAssignableFrom(node) -> mapOf("type" to "string")
-        BinaryNode::class.java.isAssignableFrom(node) -> mapOf("type" to "string", "contentEncoding" to "base64")
-        BooleanNode::class.java.isAssignableFrom(node) -> mapOf("type" to "boolean")
-        NumericIntNode::class.java.isAssignableFrom(node) -> mapOf("type" to "integer")
-        DecimalNode::class.java.isAssignableFrom(node) -> mapOf("type" to "number")
-        // Jackson writes non-finite floating point values as JSON strings.
-        NumericNode::class.java.isAssignableFrom(node) -> mapOf("anyOf" to listOf(
-            mapOf("type" to "number"), mapOf("enum" to listOf("NaN", "Infinity", "-Infinity")),
-        ))
-        NullNode::class.java.isAssignableFrom(node) || node == MissingNode::class.java -> mapOf("type" to "null")
-        else -> emptyMap()
+    private fun descriptor(type: KType): SerialDescriptor? {
+        // @ApiResponse may name a generic class without providing its type arguments.
+        if (!type.isConcrete()) return null
+        return json.serializersModule.serializerOrNull(type.withNullability(false))?.descriptor
     }
 
-    /** Null is a JSON value in a property, collection, map, or stream. */
-    private fun valueSchema(type: KType): Map<String, Any?> =
-        if (type.isMarkedNullable) nullable(schema(type)) else schema(type)
+    /** JSON null is distinct from an omitted field or request body. */
+    private fun valueSchema(type: KType, annotations: List<Annotation> = emptyList()): Map<String, Any?> {
+        val value = withValidationConstraints(schema(type), annotations)
+        return if (type.isMarkedNullable) nullable(value) else value
+    }
 
     private fun substitute(type: KType, bindings: Map<KTypeParameter, KType?>): KType {
         if (bindings.isEmpty()) return type
@@ -536,7 +532,9 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         return if (arguments == type.arguments) type else classifier.createType(arguments, type.isMarkedNullable, type.annotations)
     }
 
-    private fun component(classifier: KClass<*>, arguments: List<KType?>): String {
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun component(classifier: KClass<*>, type: KType): String {
+        val arguments = type.arguments.map { it.type }
         val key = classifier.qualifiedName + arguments.joinToString(",", "<", ">") { it.toString() }
         componentNames[key]?.let { return it }
         val base = (classifier.simpleName ?: "Object") + arguments.joinToString("") { (it?.classifier as? KClass<*>)?.simpleName ?: "" }
@@ -548,68 +546,98 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
 
         val bindings = classifier.typeParameters.zip(arguments).toMap()
         val constructorParameters = classifier.primaryConstructor?.parameters.orEmpty().associateBy { it.name }
-        val setters = jacksonSetterProperties(classifier, schemaMapper)
+        val descriptor = descriptor(type)
+        if (descriptor?.isInline == true && constructorParameters.size == 1) {
+            val wrapped = substitute(constructorParameters.values.single().type, bindings)
+            schemas[name] = documentSchema(valueSchema(wrapped), classifier.findAnnotation<Schema>())
+            return name
+        }
+        val variants = if (descriptor?.kind == PolymorphicKind.SEALED) discriminatedVariants(type, descriptor) else emptyMap()
+        // Each subtype can rename or omit a property declared by the sealed base.
+        val members = if (variants.isEmpty()) classifier.memberProperties else emptyList()
+        val fields = descriptor?.takeIf { it.kind == StructureKind.CLASS || it.kind == StructureKind.OBJECT }
         val properties = linkedMapOf<String, Map<String, Any?>>()
         val required = mutableListOf<String>()
-        for (property in classifier.memberProperties) {
-            if (property.visibility != KVisibility.PUBLIC) continue
+        for (property in members) {
+            if (property.findAnnotation<Transient>() != null) continue
+            val serialName = property.findAnnotation<SerialName>()?.value ?: property.name
             val constructorParameter = constructorParameters[property.name]
-            // Jackson reads these annotations from the constructor parameter, the property, its getter, or its field.
+            val propertyType = substitute(property.returnType, bindings)
+            val jsonName: String
+            val isRequired: Boolean
+            if (fields != null) {
+                val index = fields.getElementIndex(serialName)
+                if (index < 0) continue
+                jsonName = json.configuration.namingStrategy?.serialNameForJson(fields, index, serialName) ?: serialName
+                isRequired = !fields.isElementOptional(index) && (json.configuration.explicitNulls || !propertyType.isMarkedNullable)
+            } else {
+                if (property.visibility != KVisibility.PUBLIC) continue
+                jsonName = serialName
+                isRequired = !propertyType.isMarkedNullable && constructorParameter?.isOptional != true
+            }
             val annotations = listOfNotNull(constructorParameter?.annotations, property.annotations, property.getter.annotations,
                 property.javaField?.annotations?.toList()).flatten()
-            if (annotations.any { it is JsonIgnore && it.value }) continue
-            val setter = setters.find { it.internalName == property.name }
-            if (setter != null && setter.outputName == null) continue
-            val jsonName = setter?.outputName ?: annotations.filterIsInstance<JsonProperty>().firstOrNull()?.value?.takeIf { it.isNotEmpty() } ?: property.name
-            val propertyType = substitute(property.returnType, bindings)
-            val output = propertySchema(propertyType, annotations)
-            properties[jsonName] = if (setter != null && setter.name != jsonName) output + ("readOnly" to true) else output
-            if (!propertyType.isMarkedNullable && constructorParameter?.isOptional != true && (setter == null || constructorParameter != null)) required += jsonName
-        }
-        for (setter in setters) {
-            val type = substitute(setter.type, bindings)
-            val input = propertySchema(type, setter.annotations, setter.acceptsNull ?: type.isMarkedNullable)
-            val output = properties[setter.name]
-            properties[setter.name] = when {
-                setter.writeOnly -> input + ("writeOnly" to true)
-                output == null || output == input -> input
-                else -> mapOf("anyOf" to listOf(input, output))
-            }
+            properties[jsonName] = documentSchema(valueSchema(propertyType, annotations), annotations.filterIsInstance<Schema>().firstOrNull())
+            if (isRequired) required += jsonName
         }
         schemas[name] = buildMap {
             put("type", "object")
             classifier.findAnnotation<Schema>()?.description?.takeIf { it.isNotEmpty() }?.let { put("description", it) }
             put("properties", properties)
             if (required.isNotEmpty()) put("required", required)
-            if (classifier.isSealed) putAll(discriminatedVariants(classifier))
+            putAll(variants)
         }
         return name
     }
 
-    private fun propertySchema(type: KType, annotations: List<Annotation>, acceptsNull: Boolean = type.isMarkedNullable): Map<String, Any?> {
-        val value = withValidationConstraints(schema(type), annotations)
-        return documentSchema(if (acceptsNull) nullable(value) else value, annotations.filterIsInstance<Schema>().firstOrNull())
-    }
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun discriminatedVariants(base: KType, baseDescriptor: SerialDescriptor): Map<String, Any?> {
+        if (json.configuration.useArrayPolymorphism || json.configuration.classDiscriminatorMode == ClassDiscriminatorMode.NONE) return emptyMap()
+        val property = baseDescriptor.annotations.filterIsInstance<JsonClassDiscriminator>().firstOrNull()?.discriminator
+            ?: json.configuration.classDiscriminator
+        fun variants(type: KClass<*>): List<KClass<*>> =
+            if (type.isSealed) type.sealedSubclasses.flatMap(::variants) else listOf(type)
 
-    private fun discriminatedVariants(base: KClass<*>): Map<String, Any?> {
-        val typeInfo = base.findAnnotation<JsonTypeInfo>() ?: return emptyMap()
-        if (typeInfo.use != JsonTypeInfo.Id.NAME || typeInfo.defaultImpl != JsonTypeInfo::class ||
-            typeInfo.include !in setOf(JsonTypeInfo.As.PROPERTY, JsonTypeInfo.As.EXISTING_PROPERTY)) return emptyMap()
-        val property = typeInfo.property.ifEmpty { typeInfo.use.defaultPropertyName }
-        val config = schemaMapper.deserializationConfig()
-        val subtypes = config.subtypeResolver.collectAndResolveSubtypesByTypeId(config, null, schemaMapper.constructType(base.java))
-            .filter { !java.lang.reflect.Modifier.isAbstract(it.type.modifiers) }
-            .groupBy { it.type }
-        if (subtypes.isEmpty()) return emptyMap()
+        // A partial oneOf would reject valid variants. Resolve all names before registering any components.
+        val resolved = variants(base.classifier as KClass<*>).sortedBy { it.qualifiedName }.map { subtype ->
+            val type = variantType(subtype, base)
+            val id = type?.let(::descriptor)?.serialName
+            if (type == null || id == null) {
+                LoggerFactory.getLogger(OpenApiGenerator::class.java).warn(
+                    "Cannot resolve subtype {} of {}. Omitting oneOf and discriminator from the OpenAPI schema.",
+                    subtype.qualifiedName, base,
+                )
+                return emptyMap()
+            }
+            Triple(subtype, type, id)
+        }
+        if (resolved.isEmpty()) return emptyMap()
         val mapping = sortedMapOf<String, String>()
-        val alternatives = subtypes.entries.sortedBy { it.key.name }.map { (type, names) ->
-            val ref = "#/components/schemas/${component(type.kotlin, emptyList())}"
-            val ids = names.map { it.name ?: type.name.substringAfterLast('.') }.distinct().sorted()
-            for (id in ids) mapping[id] = ref
+        val alternatives = resolved.map { (subtype, type, id) ->
+            val ref = "#/components/schemas/${component(subtype, type)}"
+            mapping[id] = ref
             // The discriminator selects a branch. The enum makes structurally identical variants exclusive.
-            mapOf("\$ref" to ref, "required" to listOf(property), "properties" to mapOf(property to mapOf("enum" to ids)))
+            mapOf("\$ref" to ref, "required" to listOf(property), "properties" to mapOf(property to mapOf("enum" to listOf(id))))
         }
         return mapOf("oneOf" to alternatives, "discriminator" to mapOf("propertyName" to property, "mapping" to mapping))
+    }
+
+    private fun variantType(subtype: KClass<*>, base: KType): KType? {
+        if (subtype.typeParameters.isEmpty()) return subtype.starProjectedType
+        val parent = subtype.allSupertypes.firstOrNull { it.classifier == base.classifier } ?: return null
+        val bindings = mutableMapOf<KTypeParameter, KTypeProjection>()
+        // Match the inherited type to the handler's type. A subtype can reorder or nest its parameters.
+        fun bind(declared: KType, actual: KType) {
+            if (declared.classifier != actual.classifier) return
+            for ((parameter, argument) in declared.arguments.zip(actual.arguments)) {
+                val type = parameter.type ?: continue
+                val key = type.classifier
+                if (key is KTypeParameter) bindings[key] = argument
+                else argument.type?.let { bind(type, it) }
+            }
+        }
+        bind(parent, base)
+        return subtype.createType(subtype.typeParameters.map { bindings[it] ?: return null })
     }
 
     private fun nullable(schema: Map<String, Any?>): Map<String, Any?> = when (val type = schema["type"]) {
@@ -631,21 +659,23 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
         Double::class -> mapOf("type" to "number", "format" to "double")
         BigDecimal::class -> mapOf("type" to "number")
         BigInteger::class -> mapOf("type" to "integer")
+        UByte::class, UShort::class, UInt::class, ULong::class -> mapOf("type" to "integer", "minimum" to 0)
         Boolean::class -> mapOf("type" to "boolean")
-        UUID::class -> mapOf("type" to "string", "format" to "uuid")
+        UUID::class, kotlin.uuid.Uuid::class -> mapOf("type" to "string", "format" to "uuid")
         LocalDate::class -> mapOf("type" to "string", "format" to "date")
         LocalTime::class -> mapOf("type" to "string", "format" to "time")
-        Instant::class, OffsetDateTime::class, ZonedDateTime::class, LocalDateTime::class -> mapOf("type" to "string", "format" to "date-time")
+        Instant::class, kotlin.time.Instant::class, OffsetDateTime::class, ZonedDateTime::class, LocalDateTime::class -> mapOf("type" to "string", "format" to "date-time")
         java.time.Duration::class, kotlin.time.Duration::class -> mapOf("type" to "string", "format" to "duration")
-        ByteArray::class -> mapOf("type" to "string", "contentEncoding" to "base64")
+        JsonObject::class -> mapOf("type" to "object")
+        JsonArray::class -> mapOf("type" to "array", "items" to emptyMap<String, Any?>())
+        JsonNull::class -> mapOf("type" to "null")
+        JsonPrimitive::class -> mapOf("type" to listOf("string", "number", "boolean", "null"))
+        JsonElement::class -> emptyMap()
         FilePart::class -> binarySchema
         else -> null
     }
 
     private companion object {
-        val schemaMapper: JsonMapper by lazy {
-            defaultJsonMapper().rebuild().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build()
-        }
         val SSE_ITEM = mapOf(
             "type" to "object",
             "properties" to mapOf(

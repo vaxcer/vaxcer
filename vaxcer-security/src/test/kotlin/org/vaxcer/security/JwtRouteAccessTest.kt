@@ -7,8 +7,7 @@ import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.annotation.Controller
 import org.vaxcer.web.annotation.GetMapping
 import org.vaxcer.web.annotation.PathVariable
-import org.vaxcer.web.json.JacksonJsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import org.vaxcer.web.mvc.ControllerRegistrar
 import org.vaxcer.web.routing.Route
 import org.vaxcer.web.routing.Router
@@ -131,7 +130,7 @@ class JwtRouteAccessTest {
     @Test
     fun `when an annotation requires access without a permission then route registration fails`() {
         val router = Router()
-        ControllerRegistrar(router, JacksonJsonCodec(defaultJsonMapper())).register(InvalidUsers())
+        ControllerRegistrar(router, KotlinxJsonCodec()).register(InvalidUsers())
         val policy = JwtRouteAccess(emptyList()) { principal }
         router.routes(policy::register)
 
@@ -140,7 +139,7 @@ class JwtRouteAccessTest {
     }
 
     private fun controllerRoute(controller: Any): Route =
-        ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper())).register(controller).single()
+        ControllerRegistrar(Router(), KotlinxJsonCodec()).register(controller).single()
 
     @Controller
     @AccessPolicy(AccessMode.AUTHENTICATED)

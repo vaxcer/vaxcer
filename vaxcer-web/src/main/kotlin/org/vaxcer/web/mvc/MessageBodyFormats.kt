@@ -1,20 +1,21 @@
 package org.vaxcer.web.mvc
 
+import org.vaxcer.core.json.defaultJson
+import org.vaxcer.web.error.BindingException
 import org.vaxcer.web.http.MediaType
 import org.vaxcer.web.http.baseType
-import org.vaxcer.web.json.readBody
-import tools.jackson.databind.ObjectMapper
-import tools.jackson.dataformat.cbor.CBORMapper
-import tools.jackson.dataformat.smile.SmileMapper
-import tools.jackson.dataformat.xml.XmlMapper
-import tools.jackson.dataformat.yaml.YAMLMapper
-import tools.jackson.module.kotlin.KotlinModule
+import org.vaxcer.web.json.isConcrete
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.cbor.Cbor
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.serializer
+import kotlinx.serialization.serializerOrNull
 import java.time.temporal.Temporal
 import java.util.UUID
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
 import kotlin.reflect.full.isSubclassOf
-import kotlin.reflect.jvm.javaType
 
 /**
  * Encodes handler return values in a media type other than JSON. Register an implementation as a Vaxel.
@@ -55,30 +56,6 @@ internal fun List<String>.cover(contentType: String): Boolean {
     return type in this || (suffix.isNotEmpty() && "application/$suffix" in this)
 }
 
-/**
- * Reads and writes any format that has a Jackson mapper. Register one to add a format or to replace the mapper of a built-in format.
- * Declare the Vaxel with this type, so that it applies to both requests and responses.
- */
-public class JacksonBodyCodec internal constructor(
-    override val mediaTypes: List<String>,
-    mapper: () -> ObjectMapper,
-) : MessageBodyWriter, MessageBodyReader {
-    public constructor(mapper: ObjectMapper, vararg mediaTypes: String) : this(mediaTypes.toList(), { mapper })
-
-    private val mapper by lazy(mapper)
-
-    override fun supports(type: KType): Boolean = true
-
-    override fun write(value: Any, type: KType, contentType: String): ByteArray {
-        val declared = mapper.constructType(type.javaType)
-        // The declared type of a container gives XML a stable root name. Other values keep the properties of their runtime class.
-        return if (declared.isContainerType) mapper.writerFor(declared).writeValueAsBytes(value) else mapper.writeValueAsBytes(value)
-    }
-
-    override fun read(bytes: ByteArray, type: KType, contentType: String): Any? =
-        mapper.readBody(bytes, mapper.constructType(type.javaType), baseType(contentType))
-}
-
 /** Writes a scalar with `toString()`. Other objects have no defined text form. */
 internal object TextBodyWriter : MessageBodyWriter {
     private val scalars = listOf(
@@ -95,40 +72,45 @@ internal object TextBodyWriter : MessageBodyWriter {
     override fun write(value: Any, type: KType, contentType: String): ByteArray = value.toString().toByteArray(Charsets.UTF_8)
 }
 
-/** A built-in format becomes available when its optional Jackson module is on the classpath. */
-internal object BuiltinBodyFormats {
-    private class Format(val module: String, val mapperClass: String, val mediaTypes: List<String>, val create: (List<String>) -> MessageBodyWriter)
-
-    // Each mapper is referenced only inside its lambda, so a missing module does not stop this class from loading.
-    private val formats = listOf(
-        Format("xml", "tools.jackson.dataformat.xml.XmlMapper", listOf(MediaType.APPLICATION_XML, MediaType.TEXT_XML)) { types ->
-            JacksonBodyCodec(types) { XmlMapper.builder().addModule(kotlinModule()).build() }
-        },
-        Format("yaml", "tools.jackson.dataformat.yaml.YAMLMapper", listOf(MediaType.APPLICATION_YAML, "application/x-yaml", "text/yaml")) { types ->
-            JacksonBodyCodec(types) { YAMLMapper.builder().addModule(kotlinModule()).build() }
-        },
-        Format("csv", "tools.jackson.dataformat.csv.CsvMapper", listOf(MediaType.TEXT_CSV)) { CsvBodyWriter() },
-        Format("cbor", "tools.jackson.dataformat.cbor.CBORMapper", listOf(MediaType.APPLICATION_CBOR)) { types ->
-            JacksonBodyCodec(types) { CBORMapper.builder().addModule(kotlinModule()).build() }
-        },
-        Format("smile", "tools.jackson.dataformat.smile.SmileMapper", listOf(MediaType.APPLICATION_SMILE)) { types ->
-            JacksonBodyCodec(types) { SmileMapper.builder().addModule(kotlinModule()).build() }
-        },
-    )
-
-    val writers: List<MessageBodyWriter> = listOf(TextBodyWriter) + formats.filter { isPresent(it.mapperClass) }.map { it.create(it.mediaTypes) }
-
+internal class BuiltinBodyFormats(val json: Json = defaultJson()) {
+    val writers: List<MessageBodyWriter> = buildList {
+        add(TextBodyWriter)
+        add(CsvBodyWriter().withJson(json))
+        if (cborAvailable) add(CborBodyCodec(json.serializersModule))
+    }
     val readers: List<MessageBodyReader> = writers.filterIsInstance<MessageBodyReader>()
 
-    /** Names the dependency that enables [contentType], or returns null if no built-in format covers it. */
-    fun missingModule(contentType: String): String? {
-        val type = baseType(contentType)
-        return formats.firstOrNull { type in it.mediaTypes && !isPresent(it.mapperClass) }
-            ?.let { "tools.jackson.dataformat:jackson-dataformat-${it.module}" }
-    }
+    companion object {
+        private val cborAvailable = try {
+            Class.forName("kotlinx.serialization.cbor.Cbor", false, BuiltinBodyFormats::class.java.classLoader)
+            true
+        } catch (_: ClassNotFoundException) {
+            false
+        }
 
-    private fun isPresent(className: String): Boolean =
-        runCatching { Class.forName(className, false, BuiltinBodyFormats::class.java.classLoader) }.isSuccess
+        fun missingModule(contentType: String): String? =
+            if (baseType(contentType) == MediaType.APPLICATION_CBOR && !cborAvailable) "org.jetbrains.kotlinx:kotlinx-serialization-cbor" else null
+    }
 }
 
-internal fun kotlinModule() = KotlinModule.Builder().build()
+@OptIn(ExperimentalSerializationApi::class)
+private class CborBodyCodec(module: SerializersModule) : MessageBodyReader, MessageBodyWriter {
+    private val cbor = Cbor {
+        serializersModule = module
+        encodeDefaults = true
+        ignoreUnknownKeys = true
+        alwaysUseByteString = true
+    }
+    override val mediaTypes = listOf(MediaType.APPLICATION_CBOR)
+
+    override fun supports(type: KType): Boolean = type.isConcrete() && cbor.serializersModule.serializerOrNull(type) != null
+
+    override fun write(value: Any, type: KType, contentType: String): ByteArray =
+        cbor.encodeToByteArray(cbor.serializersModule.serializer(type), value)
+
+    override fun read(bytes: ByteArray, type: KType, contentType: String): Any? = try {
+        cbor.decodeFromByteArray(cbor.serializersModule.serializer(type), bytes)
+    } catch (e: IllegalArgumentException) {
+        throw BindingException("Invalid CBOR in request body", e)
+    }
+}

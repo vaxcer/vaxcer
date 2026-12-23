@@ -9,8 +9,7 @@ import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.HttpStatus
-import org.vaxcer.web.json.JacksonJsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import org.vaxcer.web.routing.ApiVersionConfig
 import org.vaxcer.web.routing.RouteAccess
 import org.vaxcer.web.routing.Router
@@ -23,7 +22,7 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
 
 class WebHandlerTest {
-    private val errors = DefaultErrorHandler(JacksonJsonCodec(defaultJsonMapper()))
+    private val errors = DefaultErrorHandler(KotlinxJsonCodec())
     private val router = Router().routes {
         get("/hang") { awaitCancellation() }
         get("/ok") { HttpResponse.ok("ok") }

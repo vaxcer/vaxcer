@@ -13,7 +13,6 @@ import org.vaxcer.web.http.baseType
 import org.vaxcer.web.http.isNdjson
 import org.vaxcer.web.http.statusAllowsBody
 import org.vaxcer.web.http.varyBy
-import org.vaxcer.web.json.JacksonJsonCodec
 import org.vaxcer.web.json.JsonCodec
 import org.vaxcer.web.resource.StaticResources
 import org.vaxcer.web.template.TemplateEngine
@@ -28,12 +27,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.lang.reflect.Type
 import java.nio.file.Path
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
 import kotlin.reflect.full.starProjectedType
-import kotlin.reflect.jvm.javaType
 
 /**
  * Converts a handler return value into an HTTP response.
@@ -72,11 +69,9 @@ internal class ReturnValueWriter(
     /** The element type X in `Flow<X>` or `ResponseEntity<Flow<X>>`. */
     private val elementType: KClass<*>? = if (bodyClass == Flow::class) valueType?.classifier as? KClass<*> else null
 
-    private val jsonType: Type? = valueType?.javaType
-
     /** The declared type of the data in one SSE event. Elements other than [ServerSentEvent] are the data. */
-    private val sseDataType: Type? =
-        if (valueType?.classifier == ServerSentEvent::class) valueType.arguments.firstOrNull()?.type?.javaType else jsonType
+    private val sseDataType: KType? =
+        if (valueType?.classifier == ServerSentEvent::class) valueType.arguments.firstOrNull()?.type else valueType
 
     private val defaultStreamType = when (elementType) {
         ServerSentEvent::class -> SSE
@@ -126,7 +121,7 @@ internal class ReturnValueWriter(
             val offered = if (isRaw(value)) produces else producesWithCharset
             headers[HttpHeaders.CONTENT_TYPE] = if (offered.size == 1) offered.single() else {
                 headers.varyBy(HttpHeaders.ACCEPT)
-                negotiate(request.headers.getAll(HttpHeaders.ACCEPT), offered)
+                negotiate(request.headers.getAll(HttpHeaders.ACCEPT), writableFormats(value, offered))
             }
         }
         when (value) {
@@ -163,12 +158,17 @@ internal class ReturnValueWriter(
         return checkNotNull(writerFor(contentType, type)) { unsupported(contentType) }.write(value, type, contentType)
     }
 
-    /** A custom codec receives only the value. */
-    private fun json(value: Any?, type: Type? = jsonType): ByteArray =
-        if (type != null && codec is JacksonJsonCodec) codec.write(value, type) else codec.write(value)
+    private fun json(value: Any?, type: KType? = valueType): ByteArray =
+        if (type != null) codec.write(value, type) else codec.write(value)
 
     private fun writerFor(contentType: String, type: KType): MessageBodyWriter? =
         bodyWriters.firstOrNull { it.mediaTypes.cover(contentType) && it.supports(type) }
+
+    private fun writableFormats(value: Any, offered: List<String>): List<String> {
+        if (bodyClass != Any::class || isRaw(value) || value is String || value is View || value is Flow<*>) return offered
+        val type = value::class.starProjectedType
+        return offered.filter { JsonCodec.isJson(it) || writerFor(it, type) != null }.ifEmpty { offered }
+    }
 
     /** Checks a media type against the declared return type. The check waits for the value if the declaration does not determine the body. */
     private fun canWrite(type: String): Boolean = when (bodyClass) {

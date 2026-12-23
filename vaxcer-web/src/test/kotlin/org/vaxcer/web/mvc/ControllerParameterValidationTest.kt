@@ -1,5 +1,6 @@
 package org.vaxcer.web.mvc
 
+import kotlinx.serialization.Serializable
 import io.mockk.every
 import io.mockk.mockk
 import org.vaxcer.web.annotation.GetMapping
@@ -11,8 +12,7 @@ import org.vaxcer.web.annotation.RequestParam
 import org.vaxcer.web.error.BindingException
 import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpRequest
-import org.vaxcer.web.json.JacksonJsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import org.vaxcer.web.routing.Router
 import org.vaxcer.web.validation.BodyValidator
 import org.vaxcer.web.validation.JakartaBodyValidator
@@ -58,7 +58,7 @@ class ControllerParameterValidationTest {
 
     private val validator = JakartaBodyValidator.createDefaultValidator()
     private val controller = Controller()
-    private val registrar = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()))
+    private val registrar = ControllerRegistrar(Router(), KotlinxJsonCodec())
     private val handler = registrar.run {
         validateParametersWith(validator)
         register(controller).single().handler
@@ -103,7 +103,7 @@ class ControllerParameterValidationTest {
 
     @Test
     fun `when a constraint rejects an absent value then a Kotlin default does not hide invalid input`() = runTest {
-        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()))
+        val routes = ControllerRegistrar(Router(), KotlinxJsonCodec())
         routes.validateParametersWith(validator)
         val handler = routes.register(RequiredInput()).single().handler
         val missing = assertFailsWith<ValidationException> { handler.handle(request("1", null)) }
@@ -138,6 +138,7 @@ class ControllerParameterValidationTest {
         assertContains(assertFailsWith<IllegalStateException> { registrar.register(CrossParameterController()) }.message.orEmpty(), "cross-parameter")
     }
 
+    @Serializable
     class Payload(val name: String) {
         @get:AssertTrue
         val valid: Boolean get() = error("The custom body validator owns this check")
@@ -156,7 +157,7 @@ class ControllerParameterValidationTest {
     @Test
     fun `when a suspend handler mixes request sources then the custom body validator runs once`() = runTest {
         var bodyCalls = 0
-        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), validator = BodyValidator {
+        val routes = ControllerRegistrar(Router(), KotlinxJsonCodec(), validator = BodyValidator {
             bodyCalls++
             emptyList()
         })
@@ -184,7 +185,7 @@ class ControllerParameterValidationTest {
     @Test
     fun `when an overridden handler only marks its body Valid then it uses the body binder without method validation`() = runTest {
         var calls = 0
-        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), validator = BodyValidator {
+        val routes = ControllerRegistrar(Router(), KotlinxJsonCodec(), validator = BodyValidator {
             calls++
             emptyList()
         })
@@ -259,6 +260,7 @@ class ControllerParameterValidationTest {
             }
     }
 
+    @Serializable
     class CountedBody(val name: String) {
         var validations = 0
 
@@ -288,7 +290,7 @@ class ControllerParameterValidationTest {
 
     @Test
     fun `when a body inherits Valid then the default body validator checks its fields once`() = runTest {
-        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), validator = JakartaBodyValidator(validator))
+        val routes = ControllerRegistrar(Router(), KotlinxJsonCodec(), validator = JakartaBodyValidator(validator))
         routes.validateParametersWith(validator)
         val handler = routes.register(InheritedBodyController()).single { it.pattern.raw == "/inherited-body/{id}" }.handler
         assertEquals("1", handler.handle(mixedRequest(1, 1, """{"name":"Ada"}""")).body.decodeToString())
@@ -302,7 +304,7 @@ class ControllerParameterValidationTest {
         val resolver = ArgumentResolver { parameter ->
             if (parameter.name == "data") ArgumentBinder { body } else null
         }
-        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), listOf(resolver))
+        val routes = ControllerRegistrar(Router(), KotlinxJsonCodec(), listOf(resolver))
         routes.validateParametersWith(validator)
         val handlers = routes.register(InheritedBodyController()).associateBy { it.pattern.raw }
         val request = mixedRequest(1, 1, "null")
@@ -322,7 +324,7 @@ class ControllerParameterValidationTest {
     @Test
     fun `when a stream inherits Valid then its body validator checks each decoded item`() = runTest {
         val seen = mutableListOf<String>()
-        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), validator = BodyValidator {
+        val routes = ControllerRegistrar(Router(), KotlinxJsonCodec(), validator = BodyValidator {
             seen += (it as CountedBody).name
             emptyList()
         })
@@ -344,7 +346,7 @@ class ControllerParameterValidationTest {
         val resolver = ArgumentResolver { parameter ->
             if (parameter.name == "items") ArgumentBinder { flowOf(first, second) } else null
         }
-        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), listOf(resolver))
+        val routes = ControllerRegistrar(Router(), KotlinxJsonCodec(), listOf(resolver))
         routes.validateParametersWith(validator)
         val handler = routes.register(InheritedBodyController()).single { it.pattern.raw == "/records" }.handler
         val error = assertFailsWith<ValidationException> { handler.handle(mixedRequest(1, 1, "null")) }
@@ -360,7 +362,7 @@ class ControllerParameterValidationTest {
 
     @Test
     fun `when a body has both a direct constraint and Valid then the shared Jakarta validator cascades once`() = runTest {
-        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), validator = JakartaBodyValidator(validator))
+        val routes = ControllerRegistrar(Router(), KotlinxJsonCodec(), validator = JakartaBodyValidator(validator))
         routes.validateParametersWith(validator)
         val handler = routes.register(BodyConstraints()).single().handler
         assertEquals("1", handler.handle(mixedRequest(1, 1, """{"name":"Ada"}""")).body.decodeToString())
@@ -371,7 +373,7 @@ class ControllerParameterValidationTest {
     @Test
     fun `when a directly constrained body also has a custom body validator then its validation runs once`() = runTest {
         var bodyCalls = 0
-        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), validator = BodyValidator {
+        val routes = ControllerRegistrar(Router(), KotlinxJsonCodec(), validator = BodyValidator {
             bodyCalls++
             emptyList()
         })
