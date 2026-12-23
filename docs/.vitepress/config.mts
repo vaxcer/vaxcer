@@ -1,6 +1,6 @@
 import { defineConfig, type DefaultTheme } from 'vitepress'
 import llmstxt from 'vitepress-plugin-llms'
-import { resolveExportedMarkdownLinks } from './markdown-links.mts'
+import { docsOrigin, pageConfig } from './pages.mts'
 
 function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
   const label = (ko: string, en: string) => locale === 'ko' ? ko : en
@@ -141,7 +141,6 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
   ]
 }
 
-const docsOrigin = 'https://vaxcer.org'
 const development = process.env.VAXCER_DOCS_CHANNEL === 'dev'
 const releaseBase = '/'
 const developmentBase = releaseBase + 'dev/'
@@ -178,7 +177,7 @@ export default defineConfig({
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'brand/vaxcer-icon.svg' }]],
   cleanUrls: true,
   lastUpdated: true,
-  buildEnd: config => resolveExportedMarkdownLinks(config, docsOrigin),
+  ...pageConfig(development),
   vite: {
     plugins: [llmstxt({
       domain: docsOrigin,
