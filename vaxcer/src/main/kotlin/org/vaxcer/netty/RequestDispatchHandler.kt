@@ -366,8 +366,7 @@ internal class RequestDispatchHandler(
                 ctx.close()
             }
         }
-        // A 304 declares the length of the 200 response but has no content (RFC 9110 8.6).
-        if (head || response.status.code == 304) {
+        if (head) {
             ctx.write(start)
             finish(ctx, reuse, body)
             return

@@ -58,6 +58,8 @@ Open the outer transaction with `komapper.transaction`. Inside the block, `db.sq
 
 Starting a Komapper transaction inside `db.transactional` throws an exception if the active transaction has a different owner. vaxcer queries do not automatically join separate transactions opened through `komapper.database`.
 
+`AFTER_COMMIT` listeners for events published in the block run after the outermost transaction commits. If the caller is cancelled during the commit, the outcome is unknown. Events of a rollback-only transaction are discarded. [After-commit listeners in adapter transactions](/en/reference/data-access#orm-after-commit)
+
 To customize the session or type mappings, pass a `R2dbcDatabaseConfig` to `KomapperAdapter(client, config)`. For transaction sharing, the session's connection factory must be the vaxcer pool or expose that pool through R2DBC's `Wrapped`.
 
 <!-- #endregion queries -->

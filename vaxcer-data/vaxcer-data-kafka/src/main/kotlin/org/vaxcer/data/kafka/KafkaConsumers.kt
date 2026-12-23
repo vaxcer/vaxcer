@@ -72,7 +72,7 @@ internal class KafkaConsumers(
                             KafkaPollLoop(client, sub, observers, lag, properties.retryBackoff, topicId = { topicId(sub.topic) })
                                 .run { stopping }
                         }
-                    } catch (e: Exception) {
+                    } catch (e: Throwable) {
                         currentCoroutineContext().ensureActive()
                         if (stopping) break
                         val cause = fatalConsumerError(e)
@@ -127,9 +127,9 @@ internal class KafkaConsumers(
     }
 }
 
-internal fun fatalConsumerError(failure: Exception): Throwable? =
-    generateSequence<Throwable>(failure) { it.cause }.firstOrNull {
+internal fun fatalConsumerError(failure: Throwable): Throwable? =
+    generateSequence(failure) { it.cause }.firstOrNull {
         it is InvalidKafkaCheckpointException || it is InvalidOffsetException || it is ConfigException ||
             it is InvalidTopicException || it is AuthenticationException || it is AuthorizationException ||
-            it is FencedInstanceIdException || it is UnsupportedVersionException
+            it is FencedInstanceIdException || it is UnsupportedVersionException || it is VirtualMachineError
     }

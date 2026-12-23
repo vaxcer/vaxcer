@@ -15,9 +15,13 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import com.fasterxml.jackson.annotation.JsonTypeInfo
+import com.fasterxml.jackson.annotation.JsonTypeName
 import org.junit.jupiter.api.Test
+import kotlin.reflect.KType
 import kotlin.reflect.typeOf
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class ReturnValueWriterTest {
     private val codec = JacksonJsonCodec(defaultJsonMapper())
@@ -59,11 +63,24 @@ class ReturnValueWriterTest {
             listOf("text/event-stream;q=0.1", "APPLICATION/X-NDJSON;Q=0.9") to "application/x-ndjson",
             listOf("application/x-ndjson, text/event-stream") to "application/x-ndjson",
             listOf("text/event-stream, application/x-ndjson") to "text/event-stream",
+            listOf("*/*, application/x-ndjson;q=0.1") to "application/json",
+            listOf("application/jsonl; charset=utf-8, */*;q=0.1") to "application/jsonl",
         )
         for ((accept, expected) in cases) {
             val response = write(flowOf(1, 2), HttpHeaders(), *accept.toTypedArray())
             assertEquals(expected, response.headers["Content-Type"], accept.toString())
             assertEquals("Accept", response.headers["Vary"])
+        }
+    }
+
+    @Test
+    fun `an accepted UTF-8 charset matches raw bytes only in formats that always use UTF-8`() = runTest {
+        for ((type, expected) in listOf("text/plain" to "application/octet-stream", "application/json" to "application/json")) {
+            val accept = HttpHeaders.of("Accept" to "$type; charset=UTF-8, application/octet-stream;q=0.5")
+            val request = mockk<HttpRequest> { every { headers } returns accept }
+            val writer = ReturnValueWriter(codec, HttpStatus.OK, typeOf<ByteArray>(), listOf(type, "application/octet-stream"))
+            val response = writer.write(byteArrayOf(0xE9.toByte()), request)
+            assertEquals(expected, response.headers["Content-Type"])
         }
     }
 
@@ -75,6 +92,19 @@ class ReturnValueWriterTest {
             assertEquals("application/json", response.headers["Content-Type"])
             assertEquals(expected, response.headers.getAll("Vary"))
             assertEquals(listOf(vary), headers.getAll("Vary"))
+        }
+    }
+
+    @Test
+    fun `statuses without content skip serialization and content type selection`() = runTest {
+        val request = mockk<HttpRequest>()
+        for (code in listOf(204, 205, 304)) {
+            val status = HttpStatus.valueOf(code)
+            val writer = ReturnValueWriter(mockk(), status, typeOf<Int>())
+            val response = writer.write(42, request)
+            assertEquals(status, response.status)
+            assertTrue(response.body.isEmpty())
+            assertEquals(null, response.headers[HttpHeaders.CONTENT_TYPE])
         }
     }
 
@@ -135,6 +165,43 @@ class ReturnValueWriterTest {
         for (value in listOf(source, HttpResponse.stream(source))) {
             val chunks = writer.write(value, request).stream!!.toList()
             assertEquals(listOf<Byte>(1, 2), chunks.map { it.single() })
+        }
+    }
+
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    private sealed interface Pet
+
+    @JsonTypeName("cat")
+    private data class Cat(val name: String) : Pet
+
+    private interface Shape
+
+    private data class Circle(val radius: Int) : Shape
+
+    @Test
+    fun `containers keep the type IDs and the subclass properties of their elements`() = runTest {
+        val request = mockk<HttpRequest> { every { headers } returns HttpHeaders() }
+        suspend fun json(type: KType, value: Any) = ReturnValueWriter(codec, HttpStatus.OK, type).write(value, request)
+        val cat = Cat("Coco")
+        val expected = "{\"kind\":\"cat\",\"name\":\"Coco\"}"
+        assertEquals("[$expected]", json(typeOf<List<Pet>>(), listOf(cat)).body.decodeToString())
+        assertEquals("[$expected]", json(typeOf<ResponseEntity<List<Pet>>>(), ResponseEntity(listOf(cat))).body.decodeToString())
+        assertEquals("{\"a\":$expected}", json(typeOf<Map<String, Pet>>(), mapOf("a" to cat)).body.decodeToString())
+        assertEquals("[[$expected]]", json(typeOf<Flow<List<Pet>>>(), flowOf(listOf(cat))).text())
+        assertEquals("[{\"radius\":1}]", json(typeOf<List<Shape>>(), listOf(Circle(1))).body.decodeToString())
+        val events = flowOf(ServerSentEvent(listOf(cat)))
+        assertEquals("data:[$expected]\n\n", json(typeOf<Flow<ServerSentEvent<List<Pet>>>>(), events).text())
+    }
+
+    @Test
+    fun `events written as JSON keep the event object`() = runTest {
+        val request = mockk<HttpRequest> { every { headers } returns HttpHeaders() }
+        val event = ServerSentEvent(listOf<Pet>(Cat("Coco")), id = "7")
+        val expected = codec.write(event).decodeToString()
+        val single = ReturnValueWriter(codec, HttpStatus.OK, typeOf<ServerSentEvent<List<Pet>>>()).write(event, request)
+        assertEquals(expected, single.body.decodeToString())
+        for ((type, body) in mapOf("application/json" to "[$expected]", "application/x-ndjson" to "$expected\n")) {
+            assertEquals(body, write(flowOf(event), HttpHeaders.of("Content-Type" to type)).text())
         }
     }
 

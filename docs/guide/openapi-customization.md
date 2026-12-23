@@ -47,7 +47,7 @@ class OrderController(private val orders: OrderService) {
 | 어노테이션 | 대상 | 문서 내용 |
 |---|---|---|
 | `@ApiOperation` | 컨트롤러 함수 | `summary`와 `description`으로 작업을 설명합니다. `tags`는 기본 태그인 컨트롤러 이름을 대체합니다. `requestBodyRef`로 JSON 요청 본문의 스키마 참조를 지정합니다. |
-| `@ApiResponse` | 컨트롤러 함수 | 같은 상태 코드의 자동 응답을 대체합니다. `type` 또는 `ref`로 JSON 본문 스키마를, `content`로 미디어 타입과 이름 붙인 예시를, `headers`로 응답 헤더를 지정합니다. 본문 설정을 모두 생략하면 본문 없는 응답으로 기록합니다. [반환 타입에서 본문 추론](#infer-return-type) |
+| `@ApiResponse` | 컨트롤러 함수 | 같은 상태 코드의 자동 응답을 대체합니다. `type` 또는 `ref`로 JSON 본문 스키마를, `content`로 미디어 타입과 이름 붙인 예시를, `headers`로 응답 헤더를 지정합니다. 본문 설정을 모두 생략하면 본문 없는 응답으로 기록합니다. 1xx·204·205·304 응답에서는 본문 설정을 무시하고 설명과 헤더만 기록합니다. [반환 타입에서 본문 추론](#infer-return-type) |
 | `@Schema` | 클래스, 프로퍼티, 필드, 생성자 파라미터, 핸들러 파라미터 | 클래스에는 `description`이 들어갑니다. 프로퍼티 예시는 `examples`, 경로·쿼리·헤더·쿠키 파라미터 예시는 `example`에 들어갑니다. |
 | `@Deprecated` | 컨트롤러 함수 | `deprecated: true` |
 

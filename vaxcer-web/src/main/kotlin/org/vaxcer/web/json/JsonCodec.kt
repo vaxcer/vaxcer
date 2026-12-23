@@ -5,6 +5,7 @@ import org.vaxcer.web.http.baseType
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.JavaType
 import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectWriter
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.KotlinModule
 import java.lang.reflect.Type
@@ -30,6 +31,7 @@ public interface JsonCodec {
 
 public class JacksonJsonCodec(private val mapper: JsonMapper) : JsonCodec {
     private val types = ConcurrentHashMap<Type, JavaType>()
+    private val writers = ConcurrentHashMap<Type, ObjectWriter>()
 
     override fun read(bytes: ByteArray, type: Type): Any? {
         val javaType = types.computeIfAbsent(type) { mapper.typeFactory.constructType(it) }
@@ -37,6 +39,15 @@ public class JacksonJsonCodec(private val mapper: JsonMapper) : JsonCodec {
     }
 
     override fun write(value: Any?): ByteArray = mapper.writeValueAsBytes(value)
+
+    /** Writes a value declared as [type]. The runtime class of a container does not carry its element type, so it drops polymorphic type IDs. */
+    internal fun write(value: Any?, type: Type): ByteArray = writers.computeIfAbsent(type) {
+        val declared = mapper.typeFactory.constructType(it)
+        val context = mapper._serializationContext()
+        val polymorphic = generateSequence(declared.contentType) { content -> content.contentType }.any { content -> context.findTypeSerializer(content) != null }
+        // Without type IDs, a writer for the declared type drops the properties that subclasses add.
+        if (polymorphic) mapper.writerFor(declared) else mapper.writer()
+    }.writeValueAsBytes(value)
 }
 
 /** Reports malformed input as a [BindingException] that names the failing property. */

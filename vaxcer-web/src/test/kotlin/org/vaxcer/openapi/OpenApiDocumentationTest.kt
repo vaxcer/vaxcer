@@ -100,6 +100,12 @@ class OpenApiDocumentationTest {
 
         @ResponseStatus(205)
         fun reset(): List<Product> = error("unused")
+
+        @ResponseStatus(304)
+        @ApiResponse(status = 304, description = "Not changed", type = Problem::class, headers = [ApiHeader("ETag")])
+        @ApiResponse(status = 204, ref = PROBLEM_REF)
+        @ApiResponse(status = 205, content = [ApiContent("text/plain", String::class)])
+        fun unchanged(): Product = error("unused")
     }
 
     class SettingsController {
@@ -217,6 +223,23 @@ class OpenApiDocumentationTest {
         assertEquals(mapOf("application/json" to mapOf("schema" to mapOf("\$ref" to PROBLEM_REF))), content("/referenced"))
         assertEquals(mapOf("text/plain" to mapOf("schema" to mapOf("type" to "string"))), content("/text"))
         assertNull(document.at("components", "schemas", "Product"))
+    }
+
+    @Test
+    fun `statuses without content omit an explicit body but keep the description and headers`() {
+        val router = Router()
+        router.documentedRoute(ResponseController::class, GET, "/products", ResponseController()::unchanged)
+        val document = OpenApiGenerator().generate(router.routes)
+        val etag = mapOf("ETag" to mapOf("schema" to mapOf("type" to "string")))
+        assertEquals(
+            mapOf(
+                "204" to mapOf("description" to "No Content"),
+                "205" to mapOf("description" to "Reset Content"),
+                "304" to mapOf("description" to "Not changed", "headers" to etag),
+            ),
+            document.at("paths", "/products", "get", "responses"),
+        )
+        assertNull(document["components"])
     }
 
     @Test

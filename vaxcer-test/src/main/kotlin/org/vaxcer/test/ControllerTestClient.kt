@@ -118,8 +118,7 @@ internal fun HttpResponse.forMethod(method: HttpMethod, context: CoroutineContex
     val length = contentLength(head)
     val fields = headers.copy()
     if (length == null) fields.remove(HttpHeaders.CONTENT_LENGTH) else fields[HttpHeaders.CONTENT_LENGTH] = length
-    // A 304 declares the length of the 200 response but has no content (RFC 9110 8.6).
-    if (head || status.code == 304) return HttpResponse(status, fields)
+    if (head) return HttpResponse(status, fields)
     val chunks = stream ?: return HttpResponse(status, fields, body)
     return HttpResponse(status, fields, stream = chunks.flowOn(context).checkLength(length?.toLong()))
 }

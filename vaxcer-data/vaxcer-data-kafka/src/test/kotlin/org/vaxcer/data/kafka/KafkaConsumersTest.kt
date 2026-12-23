@@ -21,9 +21,11 @@ import kotlin.test.assertSame
 
 class KafkaConsumersTest {
     @Test
-    fun `an invalid topic stops retries while a metadata timeout allows a retry`() {
+    fun `an invalid topic or a JVM failure stops retries while a metadata timeout allows a retry`() {
         val invalidTopic = InvalidTopicException(setOf("order events"))
         assertSame(invalidTopic, fatalConsumerError(KafkaException(invalidTopic)))
+        val jvmFailure = InternalError("JVM failure")
+        assertSame(jvmFailure, fatalConsumerError(jvmFailure))
         assertNull(fatalConsumerError(TimeoutException("Metadata request timed out")))
     }
 

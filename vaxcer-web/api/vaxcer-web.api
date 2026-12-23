@@ -624,6 +624,8 @@ public final class org/vaxcer/web/filter/ForwardedHeadersFilter : org/vaxcer/cor
 	public fun <init> ()V
 	public fun <init> (Ljava/util/List;)V
 	public synthetic fun <init> (Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/util/List;Z)V
+	public synthetic fun <init> (Ljava/util/List;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun filter (Lorg/vaxcer/web/http/HttpRequest;Lorg/vaxcer/web/filter/FilterChain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getOrder ()I
 }

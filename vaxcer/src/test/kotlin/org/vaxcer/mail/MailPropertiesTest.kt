@@ -21,6 +21,7 @@ class MailPropertiesTest {
         assertEquals("false", properties.getProperty("mail.smtp.auth"))
         assertEquals("5000", properties.getProperty("mail.smtp.connectiontimeout"))
         assertEquals("30000", properties.getProperty("mail.smtp.timeout"))
+        assertEquals("30000", properties.getProperty("mail.smtp.writetimeout"))
     }
 
     @Test
@@ -45,6 +46,7 @@ class MailPropertiesTest {
         assertEquals("true", properties.getProperty("mail.smtp.auth"))
         assertEquals("1500", properties.getProperty("mail.smtp.connectiontimeout"))
         assertEquals("2500", properties.getProperty("mail.smtp.timeout"))
+        assertEquals("2500", properties.getProperty("mail.smtp.writetimeout"))
         assertFalse(properties.containsValue("example"))
     }
 

@@ -271,7 +271,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         /** CORS, forwarded header, and access log filters enabled by configuration. */
         val frameworkFilters: List<WebFilter> = buildList {
             if (server.cors.enabled) add(CorsFilter(server.cors.toConfig()))
-            if (server.forwardedHeaders.enabled) add(ForwardedHeadersFilter(server.forwardedHeaders.trustedProxies))
+            if (server.forwardedHeaders.enabled) add(ForwardedHeadersFilter(server.forwardedHeaders.trustedProxies, server.forwardedHeaders.useForwarded))
             if (server.accessLog.enabled) add(AccessLogFilter())
         }
         val requestTimeout: Duration? = server.requestTimeout.takeIf { it.isPositive() }
@@ -458,6 +458,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
         return NettyHttpServer(
             settings.serverConfig(installHook = false), webHandler, observer, stopping = readiness.serverStopping,
             extensions = container.getAll<NettyServerExtension>(), startup = startup,
+            awaitAfterCommitListeners = container::awaitAfterCommitListeners,
         ).start()
     }
 

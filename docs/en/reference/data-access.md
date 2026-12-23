@@ -320,6 +320,18 @@ In this example, `accounts.id` is the primary key. If either account is missing,
 - Set the isolation level and read-only flag as in `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`. On H2 and SQL Server, the read-only flag does not prevent writes.
 - Run queries sequentially on the transaction's connection. Avoid running them concurrently from multiple coroutines.
 
+### After-commit event listeners {#after-commit-listeners}
+
+[`AFTER_COMMIT` listeners](../guide/di#after-commit) for events published in a `db.transactional` block start right after the commit. `transactional` returns the connection to the pool, waits for the listeners to finish, and then returns its result. When the listeners start, the connection has not been returned yet.
+
+- After a rollback or a failed commit, the listeners do not run.
+- Events published in a `transactional` call that joins an outer transaction run when the outer transaction commits. This also applies when the call joins the outer transaction again from inside a transaction on another pool.
+- If you open a transaction on another pool inside the block, events published in it run when that inner transaction commits.
+- Listeners join no transaction. Even while an outer adapter transaction is open, `db.transactional` and `adapter.transaction` in a listener open a new transaction.
+- Once the commit succeeds, the listeners run even if releasing the connection fails or the calling coroutine is cancelled. In that case, `transactional` throws without waiting for them.
+- `db.transactional(connection)` waits for the listeners while the caller still holds the connection. If every pooled connection is in use, a listener that borrows a connection can wait up to the pool's acquire timeout.
+- `db.withTransactionConnection` records no events. Publishing only inside it skips `AFTER_COMMIT` listeners.
+
 ### Use an R2DBC connection directly {#connections}
 
 Borrow an R2DBC connection with `db.withConnection { connection -> … }` for driver statements or session locks. Inside a transaction, you receive that transaction's connection. Let the outer `transactional` block handle commits and rollbacks.
@@ -346,3 +358,15 @@ exposed.transaction {
 ```
 
 Starting an adapter transaction with a different owner inside `db.transactional` throws an exception. Each adapter also exposes the original ORM API through `database`. If you open a separate transaction through that API, vaxcer queries do not automatically join it.
+
+#### After-commit listeners in adapter transactions {#orm-after-commit}
+
+[`AFTER_COMMIT` listeners](../guide/di#after-commit) for events published in an adapter transaction block run after the outermost adapter transaction commits. `adapter.transaction` returns its result after the listeners finish. The ORM performs the commit, so if the calling coroutine is cancelled during the commit, the outcome is unknown and the listeners do not run.
+
+With Exposed, events follow the scope that actually rolls back.
+
+- When you call `rollback()` or the block ends in a rollback, the events published with the writes that the rollback undoes are discarded. With `useNestedTransactions = true`, only the inner block's events are discarded. With the default `false`, the inner block shares the outer transaction, so the outer block's events published so far are discarded too.
+- Events published before an explicit `commit()` run once, even if the block then fails or Exposed runs the block again.
+- After you call `commit()` or `rollback()` on the outermost transaction, Exposed commits each later write as soon as it runs. These writes stay even if the block then fails, so the events published after the call also run. To roll back later work together, run it in a new `exposed.transaction`.
+
+With Komapper, events from a `komapper.transaction` call that joins the outer transaction also run when the outer transaction commits. A transaction marked rollback-only returns the block's result but rolls back, so all of its events are discarded.

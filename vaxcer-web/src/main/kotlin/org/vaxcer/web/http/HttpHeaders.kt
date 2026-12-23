@@ -1,5 +1,9 @@
 package org.vaxcer.web.http
 
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
 /** Case-insensitive HTTP headers. A name can have multiple values. */
 public class HttpHeaders private constructor(
     /** Names at even positions, each followed by its value. Messages have few headers, so a scan costs less than hashing lowercase names. */
@@ -90,6 +94,10 @@ public class HttpHeaders private constructor(
             HttpHeaders().apply { pairs.forEach { (k, v) -> add(k, v) } }
     }
 }
+
+/** Writes an HTTP date (RFC 9110 5.6.7). `RFC_1123_DATE_TIME` writes days 1 to 9 with one digit, which HTTP does not allow. */
+internal val IMF_FIXDATE: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US).withZone(ZoneOffset.UTC)
 
 /** Adds a field to Vary unless an existing line already covers it. */
 internal fun HttpHeaders.varyBy(name: String) {

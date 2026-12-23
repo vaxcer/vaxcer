@@ -1,6 +1,8 @@
 package org.vaxcer.tracing
 
 import io.opentelemetry.api.OpenTelemetry
+import io.opentelemetry.api.common.AttributeKey
+import io.opentelemetry.api.common.Attributes
 import io.opentelemetry.api.trace.Span
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.StatusCode
@@ -12,6 +14,7 @@ import org.vaxcer.web.HttpExchangeObservation
 import org.vaxcer.web.filter.FilterChain
 import org.vaxcer.web.filter.WebFilter
 import org.vaxcer.web.http.HttpHeader
+import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import kotlinx.coroutines.currentCoroutineContext
@@ -25,6 +28,13 @@ public const val TRACE_ID_MDC_KEY: String = "traceId"
 
 /** MDC key for the ID of the current span. */
 public const val SPAN_ID_MDC_KEY: String = "spanId"
+
+private val exceptionType = AttributeKey.stringKey("exception.type")
+
+/** Exception messages and stack traces can include request URLs, credentials, and response bodies. */
+internal fun Span.recordExceptionType(failure: Throwable) {
+    addEvent("exception", Attributes.of(exceptionType, failure.javaClass.name))
+}
 
 /**
  * Starts a SERVER span for each request and continues the trace from W3C `traceparent` headers (or the configured propagators).
@@ -58,7 +68,7 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
                 chain.proceed(request)
             }
         } catch (e: Throwable) {
-            span.recordException(e)
+            span.recordExceptionType(e)
             span.setStatus(StatusCode.ERROR)
             span.end()
             throw e
@@ -68,7 +78,8 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
             span.setAttribute("http.route", route)
         }
         val stream = response.stream
-        if (stream == null || response.webSocket != null) {
+        // The server never collects the stream of a HEAD response.
+        if (stream == null || response.webSocket != null || request.method == HttpMethod.HEAD) {
             finish(span, response.status.code, failure = null)
             return response
         }
@@ -78,7 +89,7 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
 
     private fun finish(span: Span, status: Int, failure: Throwable?) {
         span.setAttribute("http.response.status_code", status.toLong())
-        if (failure != null) span.recordException(failure)
+        if (failure != null) span.recordExceptionType(failure)
         if (status >= 500 || failure != null) span.setStatus(StatusCode.ERROR)
         span.end()
     }

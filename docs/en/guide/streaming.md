@@ -18,7 +18,7 @@ Without a response `Content-Type` or `@Produces`, a stream of `ServerSentEvent` 
 | `text/plain` for `Flow<String>` | Original text |
 | `application/octet-stream` for `Flow<ByteArray>` | Original bytes |
 
-If `Accept` is absent or no listed format qualifies, the server uses the default for the element type. For example, with only `Accept: */*`, it sends strings as text, byte arrays as raw bytes, and ordinary objects as a JSON array. The server encodes strings in the `charset` of the `Content-Type`, or in UTF-8 if it has no `charset`.
+The server compares the `q` values in `Accept`, including wildcards such as `*/*`. If formats tie under one wildcard, the default for the element type comes first. The server also uses the default if `Accept` is absent or no listed format qualifies. For example, with only `Accept: */*`, it sends strings as text, byte arrays as raw bytes, and ordinary objects as a JSON array. The server encodes strings in the `charset` of the `Content-Type`, or in UTF-8 if it has no `charset`.
 
 ```kotlin
 @GetMapping("/orders/export")

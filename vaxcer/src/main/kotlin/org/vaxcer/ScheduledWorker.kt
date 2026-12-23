@@ -62,7 +62,11 @@ internal abstract class ScheduledWorker(
                 } else if (!lock.runLocked(name) { coroutineScope { task() } }) {
                     log.debug("Skipped worker '{}' because another instance holds its lock", name)
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) { // An Error in the task must not end the schedule.
+                if (e is VirtualMachineError && e !is StackOverflowError) {
+                    log.error("Stopping worker '{}' after a JVM failure", name, e)
+                    throw e
+                }
                 ensureActive()
                 log.error(failureMessage, name, e)
             }

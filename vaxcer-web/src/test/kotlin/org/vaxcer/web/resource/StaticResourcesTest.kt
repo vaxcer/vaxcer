@@ -7,10 +7,14 @@ import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import java.net.URI
 import java.net.URL
+import java.net.URLClassLoader
 import java.net.URLConnection
 import java.net.URLStreamHandler
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -101,8 +105,21 @@ class StaticResourcesTest {
         assertEquals(listOf("br"), StaticResources.acceptedEncodings("gzip;Q=0, br;q=0.5"))
     }
 
-    private fun request(vararg values: Pair<String, String>) = mockk<HttpRequest> {
-        every { path } returns "/app.txt"
+    @Test
+    fun `when classpath files are not in an archive then only regular files are served and validators apply`(@TempDir directory: Path) = runTest {
+        Files.writeString(directory.resolve("app.txt"), "content")
+        Files.createDirectory(directory.resolve("folder"))
+        URLClassLoader(arrayOf(directory.toUri().toURL()), null).use { loader ->
+            val resources = StaticResources(listOf("classpath:"), classLoader = loader)
+            val whole = resources.handle(request())!!
+            assertEquals("content", whole.body.decodeToString())
+            assertEquals(304, resources.handle(request("If-None-Match" to whole.headers["ETag"]!!))!!.status.code)
+            assertNull(resources.handle(request(target = "/folder")))
+        }
+    }
+
+    private fun request(vararg values: Pair<String, String>, target: String = "/app.txt") = mockk<HttpRequest> {
+        every { path } returns target
         every { method } returns HttpMethod.GET
         every { headers } returns HttpHeaders.of(*values)
     }

@@ -36,7 +36,7 @@ tls-mode = "STARTTLS"
 | `username`, `password` | None | SMTP credentials. Set both to authenticate. |
 | `tls-mode` | `STARTTLS` | `STARTTLS` requires the server to upgrade the connection to TLS before authentication. `IMPLICIT_TLS` starts with TLS. Both modes verify the SMTP hostname against the server certificate. |
 | `connect-timeout` | `"5s"` | Time limit for opening the SMTP socket. |
-| `read-timeout` | `"30s"` | Time limit for each socket read. |
+| `read-timeout` | `"30s"` | Time limit for each socket read or write. |
 
 The app opens an SMTP connection when it sends a message. Template rendering and SMTP I/O run on the [blocking worker pool](./execution-model). A successful call means the SMTP server accepted the message for delivery. The sender reports provider failures during preparation or submission as `MailSendException`. If closing the connection fails after acceptance, the sender logs a warning and returns successfully.
 

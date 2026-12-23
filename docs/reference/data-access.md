@@ -320,6 +320,18 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 - 격리 수준과 읽기 전용 여부는 `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`처럼 지정합니다. H2와 SQL Server에서는 읽기 전용으로 지정해도 쓰기를 막지 않습니다.
 - 한 트랜잭션의 쿼리는 같은 연결에서 순서대로 실행하세요. 여러 코루틴에서 동시에 실행하지 마세요.
 
+### 커밋 후 이벤트 리스너 {#after-commit-listeners}
+
+`db.transactional` 블록에서 발행한 이벤트의 [`AFTER_COMMIT` 리스너](../guide/di#after-commit)는 커밋 직후에 시작합니다. `transactional`은 연결을 반환한 뒤 리스너가 끝날 때까지 기다리고 결과를 반환합니다. 리스너가 시작할 때는 아직 연결을 반환하기 전입니다.
+
+- 롤백하거나 커밋이 실패하면 리스너를 실행하지 않습니다.
+- 바깥 트랜잭션에 합류한 `transactional`에서 발행한 이벤트는 바깥 트랜잭션이 커밋할 때 실행합니다. 다른 풀의 트랜잭션 안에서 바깥 트랜잭션에 다시 합류해도 같습니다.
+- 다른 풀의 트랜잭션을 안에서 열면, 그 안에서 발행한 이벤트는 안쪽 트랜잭션이 커밋할 때 실행합니다.
+- 리스너는 어느 트랜잭션도 이어받지 않습니다. 바깥에 어댑터 트랜잭션이 열려 있어도 리스너 안의 `db.transactional`과 `adapter.transaction`은 새 트랜잭션을 엽니다.
+- 커밋한 뒤에는 연결 반환이 실패하거나 호출한 코루틴이 취소돼도 리스너를 실행합니다. 이때 `transactional`은 리스너를 기다리지 않고 예외를 던집니다.
+- `db.transactional(connection)`은 호출한 쪽이 연결을 가진 채로 리스너를 기다립니다. 풀의 연결이 모두 사용 중이면 새 연결을 빌리는 리스너는 풀의 연결 대기 시간만큼 기다릴 수 있습니다.
+- `db.withTransactionConnection`은 이벤트를 기록하지 않습니다. 그 안에서만 발행하면 `AFTER_COMMIT` 리스너를 건너뜁니다.
+
 ### R2DBC 연결 직접 사용 {#connections}
 
 드라이버의 statement API나 세션 잠금이 필요하면 `db.withConnection { connection -> … }`으로 R2DBC 연결을 빌리세요. 트랜잭션 안에서는 그 트랜잭션의 연결을 받습니다. 커밋과 롤백은 바깥 `transactional` 블록에 맡기세요.
@@ -346,3 +358,15 @@ exposed.transaction {
 ```
 
 기존 `db.transactional` 안에서 다른 소유자의 어댑터 트랜잭션을 시작하면 예외가 발생합니다. 각 어댑터의 `database`로 원래 ORM API에 직접 접근할 수도 있습니다. 원래 API에서 별도의 트랜잭션을 열면 Vaxcer 쿼리가 자동으로 그 연결에 참여하지 않습니다.
+
+#### 어댑터 트랜잭션의 커밋 후 리스너 {#orm-after-commit}
+
+어댑터 트랜잭션 블록에서 발행한 이벤트의 [`AFTER_COMMIT` 리스너](../guide/di#after-commit)는 가장 바깥 어댑터 트랜잭션이 커밋한 뒤 실행합니다. `adapter.transaction`은 리스너가 끝날 때까지 기다린 뒤 결과를 반환합니다. 커밋은 ORM이 처리하므로, 커밋 도중 호출한 코루틴이 취소되면 커밋 결과를 알 수 없고 리스너도 실행하지 않습니다.
+
+Exposed에서는 이벤트가 실제로 롤백된 범위를 따릅니다.
+
+- `rollback()`을 호출하거나 블록이 롤백으로 끝나면, 그 롤백이 되돌린 쓰기와 함께 발행한 이벤트를 버립니다. `useNestedTransactions`가 `true`이면 안쪽 블록의 이벤트만 버립니다. 기본값 `false`에서는 안쪽 블록이 바깥 트랜잭션을 공유하므로, 그때까지 바깥 블록에서 발행한 이벤트도 함께 버립니다.
+- 명시적 `commit()` 전에 발행한 이벤트는 블록이 이후 실패하거나 Exposed가 블록을 다시 실행해도 한 번 실행합니다.
+- 가장 바깥 트랜잭션에서 `commit()`이나 `rollback()`을 직접 호출하면, Exposed는 그 뒤의 쓰기를 문장마다 바로 커밋합니다. 블록이 나중에 실패해도 이 쓰기는 남으므로, 그 뒤에 발행한 이벤트도 실행합니다. 이후 작업을 함께 롤백하려면 새 `exposed.transaction`으로 나누세요.
+
+Komapper에서는 안쪽에서 합류한 `komapper.transaction`의 이벤트도 바깥 트랜잭션이 커밋할 때 실행합니다. rollback-only로 표시한 트랜잭션은 블록의 결과를 반환하지만 롤백하므로, 그 트랜잭션의 이벤트를 모두 버립니다.

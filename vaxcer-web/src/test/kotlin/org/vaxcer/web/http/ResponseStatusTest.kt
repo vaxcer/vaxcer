@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class ResponseStatusTest {
     @Test
@@ -21,6 +22,22 @@ class ResponseStatusTest {
         assertEquals("0", empty.contentLength(head = false))
         headers[HttpHeaders.CONTENT_LENGTH] = "-1"
         assertEquals("0", empty.contentLength(head = true))
+    }
+
+    @Test
+    fun `statuses without content discard bytes and streams but keep representation metadata where permitted`() {
+        val headers = HttpHeaders.of(HttpHeaders.CONTENT_LENGTH to "123")
+        for ((code, length) in mapOf(103 to null, 204 to null, 205 to "0", 304 to "123")) {
+            val status = HttpStatus.valueOf(code)
+            val response = HttpResponse(status, headers, body = byteArrayOf(1), stream = emptyFlow())
+            assertTrue(response.body.isEmpty(), "status $code")
+            assertNull(response.stream, "status $code")
+            assertEquals(length, response.contentLength(head = false), "status $code")
+            assertEquals(length, response.contentLength(head = true), "status $code")
+        }
+        assertEquals("123", headers[HttpHeaders.CONTENT_LENGTH])
+        headers[HttpHeaders.CONTENT_LENGTH] = "-1"
+        assertNull(HttpResponse(HttpStatus.NOT_MODIFIED, headers).contentLength(head = false))
     }
 
     @Test

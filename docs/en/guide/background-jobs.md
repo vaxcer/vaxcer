@@ -133,6 +133,6 @@ CREATE TABLE vaxcer_job_lock (
 
 ## Worker lifecycle {#worker-lifecycle}
 
-By default, each instance starts its workers after the server binds to its port. In [worker mode](./application-modes), workers start after container initialization. Each instance runs its own workers. To run a task on one instance only, add a [lock](#job-lock). Runs of the same worker never overlap. If a task throws an exception, the worker logs its name and the exception, then follows its usual schedule. Other workers continue to run.
+By default, each instance starts its workers after the server binds to its port. In [worker mode](./application-modes), workers start after container initialization. Each instance runs its own workers. To run a task on one instance only, add a [lock](#job-lock). Runs of the same worker never overlap. If a task throws an exception or an `Error`, the worker logs its name and the exception, then follows its usual schedule. Other workers continue to run. A JVM failure such as `OutOfMemoryError` or `InternalError` stops the worker after it is logged. `StackOverflowError` counts as a task failure.
 
 During shutdown, Vaxcer cancels each pending wait or active task and waits for cleanup to finish. Use suspending calls that respond to cancellation. A blocking call that ignores cancellation can delay shutdown.

@@ -58,8 +58,9 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 | `vaxcer.server.compression.enabled` | `false` | Enable gzip and deflate response compression |
 | `vaxcer.server.compression.min-response-size` | `1KB` | Smallest response to compress |
 | `vaxcer.server.compression.mime-types` | Text, JSON, XML, SVG, and others | Media types to compress. Accepts whole types such as `text/*`. `text/event-stream` is not in the default list |
-| `vaxcer.server.forwarded-headers.enabled` | `false` | Take the client address, scheme, and host from `Forwarded` or `X-Forwarded-*` headers |
+| `vaxcer.server.forwarded-headers.enabled` | `false` | Take the client address, scheme, and host from `X-Forwarded-*` headers |
 | `vaxcer.server.forwarded-headers.trusted-proxies` | Loopback, private, and link-local ranges | Proxy addresses or CIDR ranges whose headers are trusted |
+| `vaxcer.server.forwarded-headers.use-forwarded` | `false` | Read the `Forwarded` (RFC 7239) header instead of `X-Forwarded-*` |
 | `vaxcer.server.access-log.enabled` | `false` | Write one line per request to the `org.vaxcer.access` logger |
 | `vaxcer.server.websocket.max-frame-size` | `64KB` | Largest WebSocket frame |
 | `vaxcer.server.websocket.max-message-size` | `1MB` | Largest WebSocket message after its fragments are joined |
@@ -108,6 +109,7 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 | `vaxcer.blocking.detection` | `true` | Enable event loop blocking detection |
 | `vaxcer.blocking.warn-threshold` | `200ms` | Log a warning when a coroutine runs on an event loop without suspending for this long |
 | `vaxcer.di.mode` | `auto` | `auto` uses KSP definitions when available. `generated` requires generated definitions. `reflection` uses reflection |
+| `vaxcer.events.after-commit.shutdown-timeout` | `10s` | Longest wait at shutdown for running [after-commit listeners](../guide/di#after-commit). The remaining listeners are then cancelled. `0s` does not wait. Negative values are rejected |
 
 ## Local shell and diagnostic commands {#local-shell}
 

@@ -184,7 +184,11 @@ XML, CSV, HTML 등으로 응답하려면 `@Produces`를 붙이세요. [요청과
 
 기본 상태 코드는 200입니다. 201로 응답하려면 `@ResponseStatus(status = StandardHttpStatus.CREATED)` 또는 `@ResponseStatus(201)`을 붙이세요. 사용자 정의 상태 코드도 `@ResponseStatus(499)`처럼 100~599 사이의 정수로 지정할 수 있습니다.
 
-204와 304 응답에는 본문이 없습니다. 204 응답에서는 서버가 `Content-Length`를 제거합니다. 304 응답에서는 기본적으로 이 헤더를 생략합니다. 직접 지정할 때는 같은 요청에 200으로 응답했다면 보냈을 본문의 바이트 수를 쓰세요. [RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
+1xx, 204, 205, 304 응답에는 본문이 없습니다. `HttpResponse`에 직접 지정한 바이트나 스트림도 무시합니다. 서버는 1xx와 204 응답에서 `Content-Length`를 제거하고 205 응답에서는 `0`으로 설정합니다.
+
+1xx는 최종 응답 전에 보내는 중간 응답입니다. 컨트롤러가 103 같은 1xx 상태 코드를 반환해도 서버는 최종 응답을 따로 보내지 않습니다. 그러면 클라이언트가 최종 응답을 기다리다 시간 초과될 수 있습니다. 요청을 완료하려면 컨트롤러에서 200 이상의 상태 코드를 반환하세요.
+
+304 응답에서는 기본적으로 `Content-Length`를 생략합니다. 직접 지정할 때는 같은 요청에 200으로 응답했다면 보냈을 본문의 바이트 수를 쓰세요. [RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
 
 어노테이션에 `org.vaxcer.web.http` 패키지의 `StandardHttpStatus`, `HttpMethod`, `HttpHeader`를 쓸 수 있습니다. 응답 객체에는 `HttpStatus.CREATED`나 `StandardHttpStatus.CREATED.httpStatus`를 전달하세요.
 

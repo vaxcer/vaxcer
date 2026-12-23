@@ -12,7 +12,7 @@ public class RedisModule : VaxcerModule {
 
     override fun configure(container: VaxelContainer) {
         val environment = container.environment
-        if (environment["vaxcer.data.redis.url"] == null) return
+        if (!container.hasModuleProperty(name, "vaxcer.data.redis.url")) return
 
         container.register(VaxelDefinition("redis", Redis::class, fallback = true, source = "vaxcer-data-redis") {
             try {

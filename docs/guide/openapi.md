@@ -50,7 +50,7 @@ Vaxcer는 시작할 때 파일을 한 번 읽고 JSON 객체 하나가 들어 �
 | `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@CookieValue`, 어노테이션 없는 단순 타입 | 경로 변수는 항상 필수입니다. 단일 값을 받는 다른 파라미터는 기본값이 없고 `null`을 허용하지 않을 때 필수입니다. |
 | `@RequestBody` | 객체는 JSON, 문자열은 텍스트, 바이트 배열은 바이너리로 표시합니다. 객체를 담은 `Flow<T>`는 NDJSON으로 표시합니다. [`@Consumes`](./formats#request-body)가 있으면 지정한 각 형식에 요청 본문 스키마를 표시합니다. |
 | `@FormField` | 파일이 있으면 `multipart/form-data`, 없으면 `application/x-www-form-urlencoded` 스키마 |
-| 반환 타입 | 응답 스키마. `ResponseEntity<T>`, `Flow<T>` 등은 `T`를 씁니다. `@ResponseStatus`가 있으면 그 상태 코드를 씁니다. HEAD 작업과 204·205 응답에는 본문 스키마를 기록하지 않습니다. |
+| 반환 타입 | 응답 스키마. `ResponseEntity<T>`, `Flow<T>` 등은 `T`를 씁니다. `@ResponseStatus`가 있으면 그 상태 코드를 씁니다. HEAD 작업과 1xx·204·205·304 응답에는 본문 스키마를 기록하지 않습니다. |
 | 데이터 클래스 | `components.schemas`. Jackson의 `@JsonProperty`, `@JsonIgnore`, nullable, enum, 제네릭 타입 인자를 반영합니다. |
 
 쿼리·헤더에서 `List`나 `Set`을 받는 파라미터와 컬렉션 폼 필드는 기본적으로 선택 항목입니다. 예를 들어 `@RequestParam tags: List<String>`은 생략하면 빈 목록을 받습니다. 이 파라미터에 기본 검증 그룹의 `@Size(min = 1)`을 붙이면 문서에서 필수로 표시합니다. `List<String>?`처럼 생략하면 `null`을 받는 쿼리 파라미터에는 `@Size`만으로 필수 표시가 붙지 않습니다.
@@ -65,7 +65,7 @@ DTO가 `@JsonSetter`를 붙인 메서드나 필드로 값을 받으면 스키마
 
 생성기는 `Flow<T>`의 요소 타입으로 응답 형식을 추론합니다. 일반 스트림에는 기본 형식과 SSE·NDJSON을 기록하고, `Flow<ServerSentEvent<T>>`에는 SSE만 기록합니다. [`@Produces`](./formats)가 있으면 지정한 미디어 타입을 기록합니다. 핸들러에서 `ResponseEntity`의 `Content-Type`으로 형식을 고정했다면 [`@ApiResponse`의 `content`](./openapi-customization#annotations)에 실제 응답 형식을 명시하세요.
 
-컨트롤러 함수는 `operationId`가 `컨트롤러.함수`, 태그가 컨트롤러 이름입니다. 람다 라우트는 경로 변수만 자동으로 문서화합니다.
+컨트롤러 함수는 `operationId`가 `컨트롤러.함수`, 태그가 컨트롤러 이름입니다. 여러 작업의 ID가 겹치면 뒤에 오는 작업에 `컨트롤러.함수_1`처럼 번호를 붙입니다. 다른 함수의 ID와 같은 번호는 건너뜁니다. 람다 라우트는 경로 변수만 자동으로 문서화합니다.
 
 ## 생성한 문서 편집
 

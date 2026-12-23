@@ -3,34 +3,50 @@ package org.vaxcer.web.http
 import org.vaxcer.web.websocket.WebSocketHandler
 import kotlinx.coroutines.flow.Flow
 
+/** HEAD uses the same representation metadata as GET. The transport omits its body separately. */
+internal fun statusAllowsBody(code: Int): Boolean = code >= 200 && code != 204 && code != 205 && code != 304
+
 /**
  * An HTTP response. When [stream] is set, it takes precedence over [body].
  * The transport collects the stream while writing the response and cancels it if the client disconnects.
+ * A 1xx, 204, 205, or 304 response discards both the supplied bytes and the stream.
  *
  * When [webSocket] is set, the transport accepts the WebSocket upgrade and runs the handler. Create it with [webSocket].
  */
 public class HttpResponse(
     public val status: HttpStatus = HttpStatus.OK,
     public val headers: HttpHeaders = HttpHeaders(),
-    public val body: ByteArray = EMPTY,
-    public val stream: Flow<ByteArray>? = null,
+    body: ByteArray = EMPTY,
+    stream: Flow<ByteArray>? = null,
     public val webSocket: WebSocketHandler? = null,
 ) {
+    public val body: ByteArray
+    public val stream: Flow<ByteArray>?
+
+    init {
+        val allowed = statusAllowsBody(status.code)
+        this.body = if (allowed) body else EMPTY
+        this.stream = if (allowed) stream else null
+    }
+
     /** Adds a `Set-Cookie` header and returns this response. */
     public fun withCookie(cookie: Cookie): HttpResponse = apply { headers.add(HttpHeader.SET_COOKIE, cookie.toSetCookieHeader()) }
 
     /** Returns the Content-Length to send, or null to omit it. A HEAD response can declare the GET length without a body. */
     public fun contentLength(head: Boolean): String? {
-        // RFC 9110 8.6 forbids a length on 204 and permits only the corresponding 200 length on 304.
-        if (status.code == 204) return null
-        if (stream != null) return headers[HttpHeaders.CONTENT_LENGTH]?.takeIf { (it.toLongOrNull() ?: -1) >= 0 }
-        if (status.code == 304) return headers[HttpHeaders.CONTENT_LENGTH]
-        if (head && body.isEmpty()) {
-            val declared = headers[HttpHeaders.CONTENT_LENGTH]
-            if (!declared.isNullOrEmpty() && declared.all { it in '0'..'9' }) return declared
+        // RFC 9110 8.6 forbids a length on 1xx and 204. A 304 can declare the corresponding 200 length.
+        if (!statusAllowsBody(status.code)) return when (status.code) {
+            205 -> "0"
+            304 -> representationLength()
+            else -> null
         }
+        if (stream != null) return headers[HttpHeaders.CONTENT_LENGTH]?.takeIf { (it.toLongOrNull() ?: -1) >= 0 }
+        if (head && body.isEmpty()) return representationLength() ?: "0"
         return body.size.toString()
     }
+
+    private fun representationLength(): String? =
+        headers[HttpHeaders.CONTENT_LENGTH]?.takeIf { value -> value.isNotEmpty() && value.all { it in '0'..'9' } }
 
     override fun toString(): String = when {
         webSocket != null -> "HttpResponse(WebSocket upgrade)"

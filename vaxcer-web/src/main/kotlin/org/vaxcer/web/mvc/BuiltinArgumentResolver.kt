@@ -131,24 +131,8 @@ internal class BuiltinArgumentResolver(
                 else if (parameter.classifier == Set::class) files.toSet() else files
             }
         }
-        if (type in COLLECTIONS) {
-            val element = elementType(parameter)
-                ?: throw IllegalStateException("$parameter: cannot determine the collection element type")
-            val converter = StringConverters.converterFor(element)
-                ?: throw IllegalStateException("$parameter: cannot convert a string to ${element.simpleName}")
-            return ArgumentBinder { request ->
-                val raw = Form.cached(request).fields[name].orEmpty()
-                if (raw.isEmpty() && (parameter.hasDefault || parameter.isNullable)) missing(parameter, description)
-                else raw.map { convert(converter, it, element, description) }.let { if (parameter.classifier == Set::class) it.toSet() else it }
-            }
-        }
-        val converter = StringConverters.converterFor(type)
-            ?: throw IllegalStateException("$parameter: cannot convert a string to ${type.simpleName}")
-        val isString = type == String::class
-        return ArgumentBinder { request ->
-            val raw = Form.cached(request).field(name)
-            if (raw == null || (raw.isEmpty() && !isString)) missing(parameter, description) else convert(converter, raw, type, description)
-        }
+        if (type in COLLECTIONS) return multiple(parameter, description) { Form.cached(it).fields[name].orEmpty() }
+        return single(parameter, type, description) { Form.cached(it).field(name) }
     }
 
     private fun single(
@@ -156,7 +140,7 @@ internal class BuiltinArgumentResolver(
         type: KClass<*>,
         description: String,
         strict: Boolean = false,
-        read: (HttpRequest) -> String?,
+        read: suspend (HttpRequest) -> String?,
     ): ArgumentBinder {
         val converter = converterFor(parameter, type, strict)
         val emptyIsMissing = !strict && type != String::class
@@ -174,7 +158,7 @@ internal class BuiltinArgumentResolver(
         parameter: MethodParameter,
         description: String,
         strict: Boolean = false,
-        read: (HttpRequest) -> List<String>,
+        read: suspend (HttpRequest) -> List<String>,
     ): ArgumentBinder {
         val element = elementType(parameter)
             ?: throw IllegalStateException("$parameter: cannot determine the collection element type")
