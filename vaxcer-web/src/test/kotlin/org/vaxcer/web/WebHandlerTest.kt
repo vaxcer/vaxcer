@@ -20,7 +20,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -69,8 +68,21 @@ class WebHandlerTest {
         val interim = Router().routes { get("/hints") { hints } }
         assertEquals(500, WebHandler(interim, errors).handle(request(HttpMethod.GET, "/hints")).status.code)
         assertEquals(500, WebHandler(router, errors, listOf(WebFilter { _, _ -> hints })).handle(request(HttpMethod.GET, "/ok")).status.code)
-        // The transport answers 500 when error handling itself fails.
-        assertFailsWith<IllegalStateException> { WebHandler(router, { _, _ -> hints }).handle(request(HttpMethod.GET, "/missing")) }
+
+        var attempts = 0
+        val custom = WebHandler(router, { _, _ -> attempts++; hints })
+        assertEquals(500, custom.handle(request(HttpMethod.GET, "/missing")).status.code)
+        assertEquals(1, attempts)
+    }
+
+    @Test
+    fun `when an inner filter selects an interim status then outer filters see the final status`() = runTest {
+        val hints = HttpResponse.status(HttpStatus.valueOf(103))
+        var seen = 0
+        val outer = WebFilter { request, chain -> chain.proceed(request).also { seen = it.status.code } }
+        val response = WebHandler(router, errors, listOf(outer, WebFilter { _, _ -> hints })).handle(request(HttpMethod.GET, "/ok"))
+        assertEquals(500, response.status.code)
+        assertEquals(500, seen)
     }
 
     @Test
@@ -78,6 +90,10 @@ class WebHandlerTest {
         val upgrade = HttpResponse.webSocket {}
         val sockets = Router().routes { get("/socket") { upgrade } }
         assertSame(upgrade, WebHandler(sockets, errors).handle(request(HttpMethod.GET, "/socket")))
+
+        val mislabeled = HttpResponse(HttpStatus.valueOf(103), webSocket = upgrade.webSocket)
+        val invalid = Router().routes { get("/socket") { mislabeled } }
+        assertEquals(500, WebHandler(invalid, errors).handle(request(HttpMethod.GET, "/socket")).status.code)
     }
 
     @Test
