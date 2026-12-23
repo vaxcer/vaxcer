@@ -67,7 +67,7 @@ Set a timeout to `0s` to disable that limit on the server.
 | `response-write-timeout` | `0s` | Cancels Flow collection if a pending streaming response write makes no progress for this long. |
 | `body-read-timeout` | `30s` | Checks for incoming body data once per interval. If a full interval passes without data, the streaming body reader throws an exception with status 408. |
 
-When `body-read-timeout` or `response-write-timeout` expires, the server closes the HTTP/1.1 connection. On HTTP/2 and HTTP/3, it closes only the affected stream.
+When `body-read-timeout` or `response-write-timeout` expires, the server closes the HTTP/1.1 connection. On HTTP/2 and HTTP/3, it closes only the affected stream. An HTTP/3 response write timeout resets the stream with `H3_INTERNAL_ERROR`.
 
 ```toml
 [vaxcer.server]

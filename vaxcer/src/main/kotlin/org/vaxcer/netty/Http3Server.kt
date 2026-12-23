@@ -2,6 +2,7 @@ package org.vaxcer.netty
 
 import io.netty.bootstrap.Bootstrap
 import io.netty.channel.Channel
+import io.netty.channel.ChannelHandler
 import io.netty.channel.ChannelHandlerContext
 import io.netty.channel.ChannelInboundHandlerAdapter
 import io.netty.channel.ChannelInitializer
@@ -70,7 +71,7 @@ internal class Http3Server(
                 }
                 // Client-initiated bidirectional stream IDs are multiples of four and may arrive out of order.
                 nextStreamId = maxOf(nextStreamId, stream.streamId() + 4)
-                stream.pipeline().addLast(Http3FrameToHttpObjectCodec(true))
+                stream.pipeline().addLast(Http3FrameToHttpObjectCodec(true), Http3StreamCloser)
                 configureRequest(stream.pipeline(), ch.remoteSocketAddress() as InetSocketAddress)
             }
         }
@@ -85,6 +86,16 @@ internal class Http3Server(
                 }
             }
         })
+    }
+}
+
+@ChannelHandler.Sharable
+internal object Http3StreamCloser : ChannelOutboundHandlerAdapter() {
+    override fun close(ctx: ChannelHandlerContext, promise: ChannelPromise) {
+        val stream = ctx.channel() as QuicStreamChannel
+        // The codec sends FIN on the last content. An earlier close must not signal a complete response.
+        if (stream.isActive && !stream.isOutputShutdown) stream.shutdown(Http3ErrorCode.H3_INTERNAL_ERROR.code())
+        ctx.close(promise)
     }
 }
 

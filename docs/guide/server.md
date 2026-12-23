@@ -67,7 +67,7 @@ HTTP/1.1, HTTP/2, HTTP/3가 한도를 공유합니다. 위 설정에서는 요�
 | `response-write-timeout` | `0s` | 스트리밍 응답을 쓰다가 이 시간 동안 전송이 멈추면 Flow 수집을 취소합니다. |
 | `body-read-timeout` | `30s` | 스트리밍 본문 수신 여부를 확인하는 주기입니다. 한 주기 동안 데이터가 오지 않으면 본문을 읽는 코드에서 408 예외가 발생합니다. |
 
-`body-read-timeout`이나 `response-write-timeout`을 초과하면 HTTP/1.1에서는 연결을 닫습니다. HTTP/2와 HTTP/3에서는 해당 스트림만 닫습니다.
+`body-read-timeout`이나 `response-write-timeout`을 초과하면 HTTP/1.1에서는 연결을 닫습니다. HTTP/2와 HTTP/3에서는 해당 스트림만 닫습니다. HTTP/3 응답을 쓰다가 시간이 초과되면 서버는 `H3_INTERNAL_ERROR`로 스트림을 재설정합니다.
 
 ```toml
 [vaxcer.server]

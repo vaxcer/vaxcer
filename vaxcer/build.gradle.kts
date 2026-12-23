@@ -45,6 +45,9 @@ dependencies {
     compileOnly(libs.jakarta.mail.api)
 
     testImplementation(libs.jakarta.mail.api)
+    testImplementation(libs.netty.codec.http3) {
+        exclude(group = "io.netty", module = "netty-codec-native-quic")
+    }
     testRuntimeOnly(libs.angus.mail)
     // Exercise validator bootstrap with the EL API present and no implementation.
     testRuntimeOnly(libs.jakarta.el.api)
