@@ -9,9 +9,8 @@ on:
       target:
         description: Deployment target
         type: choice
-        default: docs
+        default: snapshot
         options:
-          - docs
           - snapshot
 
 permissions:
@@ -69,12 +68,10 @@ jobs:
     if: >-
       ${{ !cancelled() && (
         (github.event_name == 'push' && !github.event.deleted && github.ref == 'refs/heads/main') ||
-        (github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-') && needs.publish.result == 'success') ||
-        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target == 'docs')
+        (github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-') && needs.publish.result == 'success')
       ) }}
     permissions:
       contents: read
-      actions: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -86,38 +83,36 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: docs/package-lock.json
-      - name: Select release sources
+      - name: Select release tag
         id: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          UPLOADED_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-        run: bash .github/scripts/pages-releases.sh
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::No stable release tag was found."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v6
-        if: steps.release.outputs.cli_tag != ''
         with:
           distribution: temurin
           java-version: 25
           cache: gradle
       - name: Build release documentation and CLI
         env:
-          DOCS_TAG: ${{ steps.release.outputs.docs_tag }}
-          CLI_TAG: ${{ steps.release.outputs.cli_tag }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
-          git worktree add --detach "$RUNNER_TEMP/release" "$DOCS_TAG"
-          if [[ -n "$CLI_TAG" ]]; then
-            git worktree add --detach "$RUNNER_TEMP/cli" "$CLI_TAG"
-            (
-              cd "$RUNNER_TEMP/cli"
-              ./gradlew :vaxcer-cli:distZip :vaxcer-cli:distTar -PreleaseVersion="${CLI_TAG#v}"
-            )
-            mkdir -p "$RUNNER_TEMP/release/docs/public/cli"
-            cp "$RUNNER_TEMP/cli/vaxcer-cli/build/distributions/"vaxcer.{tar,zip} "$RUNNER_TEMP/release/docs/public/cli/"
-          fi
+          git worktree add --detach "$RUNNER_TEMP/release" "$RELEASE_TAG"
+          (
+            cd "$RUNNER_TEMP/release"
+            ./gradlew :vaxcer-cli:distZip :vaxcer-cli:distTar -PreleaseVersion="${RELEASE_TAG#v}"
+          )
+          mkdir -p "$RUNNER_TEMP/release/docs/public/cli"
+          cp "$RUNNER_TEMP/release/vaxcer-cli/build/distributions/"vaxcer.{tar,zip} "$RUNNER_TEMP/release/docs/public/cli/"
           cd "$RUNNER_TEMP/release/docs"
-          # The 1.4.1 tag still uses the GitHub Pages project path.
-          if [[ "$DOCS_TAG" == "v1.4.1" ]]; then
-            sed -i "s|https://vaxcer[.]github[.]io|https://vaxcer.org|g; s|'/vaxcer/|'/|g" .vitepress/config.mts
-          fi
           npm ci
           npm run build -- --outDir "$RUNNER_TEMP/pages"
       - name: Build development documentation
