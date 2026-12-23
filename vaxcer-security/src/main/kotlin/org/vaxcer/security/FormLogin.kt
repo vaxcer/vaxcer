@@ -68,7 +68,9 @@ public data class FormLoginProperties(
         require(listOf(loginPage, processingPath, logoutPath, defaultTarget).all(::isLocalTarget)) {
             "vaxcer.form-login paths must start with a single '/'"
         }
-        require('?' !in loginPage) { "vaxcer.form-login.login-page must not contain a query string: $loginPage" }
+        require(listOf(loginPage, processingPath, logoutPath).none { '?' in it }) {
+            "vaxcer.form-login.login-page, processing-path, and logout-path must not contain a query string"
+        }
         require(processingPath != logoutPath) { "vaxcer.form-login.processing-path and logout-path must be different" }
     }
 }

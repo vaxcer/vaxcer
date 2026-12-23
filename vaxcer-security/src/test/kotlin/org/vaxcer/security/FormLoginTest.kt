@@ -182,4 +182,11 @@ class FormLoginTest {
         }
         assertFailsWith<IllegalArgumentException> { FormLoginProperties(defaultTarget = "//evil.example") }
     }
+
+    @Test
+    fun `a path that becomes a route must not contain a query string`() {
+        assertFailsWith<IllegalArgumentException> { FormLoginProperties(loginPage = "/login?a") }
+        assertFailsWith<IllegalArgumentException> { FormLoginProperties(processingPath = "/submit?view=form") }
+        assertFailsWith<IllegalArgumentException> { FormLoginProperties(logoutPath = "/logout?a") }
+    }
 }
