@@ -235,14 +235,14 @@ public class EnvironmentLoader(
     private fun parseYaml(name: String, input: InputStream): Pair<Map<String, String>, Map<String, EnvBinding>> {
         val text = input.readBytes().toString(Charsets.UTF_8).removePrefix("\uFEFF")
         val loader = Load(LoadSettings.builder().setLabel(name).setAllowDuplicateKeys(false).build())
+        val documents = loader.loadAllFromString(text).toList()
+        require(documents.size <= 1) { "Multiple YAML documents in one file are not supported" }
         val properties = LinkedHashMap<String, String>()
         val bindings = LinkedHashMap<String, EnvBinding>()
-        for (document in loader.loadAllFromString(text)) {
-            if (document == null) continue
-            require(document is Map<*, *>) { "Expected a YAML mapping at the root" }
-            extractMapBindings(document, bindings)
-            flattenMap("", document, properties)
-        }
+        val document = documents.singleOrNull() ?: return properties to bindings
+        require(document is Map<*, *>) { "Expected a YAML mapping at the root" }
+        extractMapBindings(document, bindings)
+        flattenMap("", document, properties)
         return properties to bindings
     }
 
