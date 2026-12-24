@@ -64,7 +64,7 @@ Use a positive, finite `ttl` and a positive `maxEntries`. Reads keep the origina
 
 When several requests miss the same key, the first caller runs the loader in its coroutine. Other calls for that key await its result. Different keys can load concurrently. Avoid a loader that recursively requests its own key and waits for itself.
 
-If the loader fails or is cancelled, waiting callers receive the exception. The next call can retry. Cancelling one waiting call lets the loader and the other callers continue.
+If the loader fails, waiting callers receive the exception. The next call can retry. If the call that runs the loader is cancelled, one of the waiting callers runs its own loader and the others wait for that result. Cancelling one waiting call lets the loader and the other callers continue.
 
 After committing a product name change, call `invalidate(id)`. Only callers already participating in an earlier load can receive its result. The first request after invalidation needs a new load. If the key had only a load in progress, `invalidate` returns `false`.
 
@@ -84,4 +84,4 @@ This cache stores up to 1,000 product names and runs up to 10 loaders at a time.
 
 If an HTTP handler lets this exception propagate, the default error handler returns `503 Service Unavailable`. It omits the load limit from the response and skips logging the stack trace.
 
-A load frees its slot when it succeeds, fails, or is cancelled. Calling `invalidate` leaves the loader running. It counts toward the limit until it finishes.
+A load frees its slot when it succeeds or fails, or when its last caller is cancelled. A waiting caller that takes over a cancelled load keeps the same slot. Calling `invalidate` leaves the loader running. It counts toward the limit until it finishes.
