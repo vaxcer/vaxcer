@@ -88,6 +88,6 @@ Save the metadata file as `reachability-metadata.json` under `src/main/resources
 - The framework includes files under `static/` on the classpath in the image. If `vaxcer.static.locations` names another `classpath:` location, register that path in your resource metadata.
 - Classpath scanning is unavailable. Startup fails if there are no generated definitions.
 - In a native image, `vaxcer.server.transport = "auto"` selects NIO. You can select epoll or kqueue explicitly. Each launch then extracts native libraries to temporary files, adding several hundred milliseconds to startup.
-- For [HTTP/3](./server#http3), include the codec, the target platform's native QUIC library, and JNI metadata at build time, even with NIO. If you omitted the codec, rebuild the image.
+- For [HTTP/3](./server#http3), add `netty-codec-http3` and keep the target platform's `netty-codec-native-quic` JAR on the classpath when you run `./gradlew nativeCompile`, even with NIO. GraalVM reads the JNI metadata from `META-INF/native-image/io.netty/netty-codec-native-quic/jni-config.json` in that JAR.
 - Logback supports the Console, File, RollingFile, and Async appenders. Add metadata for other appenders.
 - Native image support for `vaxcer-data` and `vaxcer-data-redis` has not been verified.
