@@ -37,7 +37,7 @@ internal fun Project.files(): Map<String, String> {
                 fun hello(): Map<String, String> = mapOf("message" to "Hello, Vaxcer!")
             }
         """.trimIndent(),
-        "src/main/resources/application.toml" to configuration(),
+        "src/main/resources/profile.toml" to configuration(),
         "README.md" to readme(),
     )
 }
@@ -124,7 +124,7 @@ private fun Project.readme(): String = buildString {
         In another terminal, run `curl http://localhost:8080/hello` or open that address in a browser.
         The response is `{"message":"Hello, Vaxcer!"}`.
 
-        Edit `src/main/resources/application.toml` to change the server configuration.
+        Edit `src/main/resources/profile.toml` to change the server configuration.
     """.trimIndent())
     appendLine()
     if (POSTGRES in features) appendLine("- Create the `app` database and user in PostgreSQL, set `DB_PASSWORD`, and uncomment the datasource section.")
