@@ -67,30 +67,39 @@ internal class Http3Server(
             return
         }
         connections.add(ch)
-        var nextStreamId = 0L
+        val drain = Http3Drain(shutdown)
         val requests = object : ChannelInitializer<QuicStreamChannel>() {
             override fun initChannel(stream: QuicStreamChannel) {
-                if (shutdown.isStopping) {
-                    stream.shutdown(Http3ErrorCode.H3_REQUEST_REJECTED.code())
-                    return
-                }
-                // Client-initiated bidirectional stream IDs are multiples of four and may arrive out of order.
-                nextStreamId = maxOf(nextStreamId, stream.streamId() + 4)
+                if (!drain.accept(stream)) return
                 stream.pipeline().addLast(Http3FrameToHttpObjectCodec(true), Http3StreamCloser)
                 configureRequest(stream.pipeline(), ch.remoteSocketAddress() as InetSocketAddress)
             }
         }
         val settings = Http3Settings.defaultSettings().maxFieldSectionSize(config.maxHeaderSize.toLong())
         ch.pipeline().addLast(Http3ServerConnectionHandler(requests, null, null, DefaultHttp3SettingsFrame(settings), true))
-        ch.pipeline().addLast(object : ChannelInboundHandlerAdapter() {
-            override fun userEventTriggered(ctx: ChannelHandlerContext, evt: Any) {
-                if (evt === DrainEvent) {
-                    Http3.getLocalControlStream(ch)?.writeAndFlush(DefaultHttp3GoAwayFrame(nextStreamId))
-                } else {
-                    ctx.fireUserEventTriggered(evt)
-                }
-            }
-        })
+        ch.pipeline().addLast(drain)
+    }
+}
+
+internal class Http3Drain(private val shutdown: ServerShutdown) : ChannelInboundHandlerAdapter() {
+    private var nextStreamId = 0L
+
+    fun accept(stream: QuicStreamChannel): Boolean {
+        if (shutdown.isStopping) {
+            stream.shutdown(Http3ErrorCode.H3_REQUEST_REJECTED.code())
+            return false
+        }
+        // Client-initiated bidirectional stream IDs are multiples of four and may arrive out of order.
+        nextStreamId = maxOf(nextStreamId, stream.streamId() + 4)
+        return true
+    }
+
+    override fun userEventTriggered(ctx: ChannelHandlerContext, evt: Any) {
+        if (evt === DrainEvent) {
+            Http3.getLocalControlStream(ctx.channel())?.writeAndFlush(DefaultHttp3GoAwayFrame(nextStreamId))
+        } else {
+            ctx.fireUserEventTriggered(evt)
+        }
     }
 }
 
