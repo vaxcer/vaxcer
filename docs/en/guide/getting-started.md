@@ -21,6 +21,7 @@ For release versions, see the [list on Maven Central](https://central.sonatype.c
 // build.gradle.kts
 plugins {
     kotlin("jvm") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0"
     application
 }
 
@@ -41,12 +42,14 @@ Save this code in `src/main/kotlin/com/example/App.kt`.
 ```kotlin
 package com.example
 
+import kotlinx.serialization.Serializable
 import org.vaxcer.core.Service
 import org.vaxcer.runVaxcer
 import org.vaxcer.web.annotation.Controller
 import org.vaxcer.web.annotation.GetMapping
 import org.vaxcer.web.annotation.PathVariable
 
+@Serializable
 data class Greeting(val message: String)
 
 @Service
@@ -67,7 +70,7 @@ fun main() {
 }
 ```
 
-`runVaxcer<App>()` scans the package containing `App` and its subpackages. The container injects `GreetingService` into `GreetingController`. A request to `/greet/{name}` returns the `Greeting` as JSON.
+The serialization plugin generates the [JSON serializer](./json) for the `@Serializable` class `Greeting`. `runVaxcer<App>()` scans the package containing `App` and its subpackages. The container injects `GreetingService` into `GreetingController`. A request to `/greet/{name}` returns the `Greeting` as JSON.
 
 Start the server from the project root.
 
@@ -251,7 +254,7 @@ The table lists the dependency versions on `main`. If your app sets these versio
 |---|---|
 | kotlinx-coroutines | 1.11.0 |
 | Netty | 4.2.22.Final |
-| Jackson | 3.3.0 (`tools.jackson`, a different package from Jackson 2) |
+| kotlinx-serialization-json | 1.13.0 |
 | SLF4J | 2.x API. The default runtime provider for `vaxcer` is Logback. [Replace the provider](#replace-the-logging-provider) |
 
 The native epoll (Linux) and kqueue (macOS) libraries ship for x86_64 and aarch64. Other environments use NIO.

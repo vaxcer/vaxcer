@@ -142,7 +142,7 @@ private fun report(targets: List<Target>, rows: List<Row>, startup: Map<String, 
     sb.appendLine("- Load: a Netty client ($threads threads) sends the next request on each keep-alive connection after receiving the response. Warm-up: ${warmup}s. Measurement: ${duration}s.")
     if (targets.any { it.key == "vaxcer" }) sb.appendLine("- The vaxcer target uses reflection for dependency injection and controller calls.")
     if (targets.any { it.key == "ksp" }) sb.appendLine("- The ksp target builds the same Vaxcer controllers with KSP and requires generated definitions.")
-    if (targets.any { it.key == "ktor" }) sb.appendLine("- Ktor uses its routing DSL and `ContentNegotiation` with Jackson. Results may differ with kotlinx.serialization.")
+    if (targets.any { it.key == "ktor" }) sb.appendLine("- Ktor uses its routing DSL and `ContentNegotiation` with kotlinx.serialization.")
     sb.appendLine("- Server CPU per request is the process CPU time sampled after all connection attempts and before draining, divided by requests sent and completed during the timed window. It includes GC. The load generator shares the machine and can limit throughput.")
     sb.appendLine()
     for (scenario in scenarios) {

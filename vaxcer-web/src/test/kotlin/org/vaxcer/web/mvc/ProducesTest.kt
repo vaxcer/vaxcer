@@ -1,7 +1,16 @@
+@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+
 package org.vaxcer.web.mvc
 
-import com.fasterxml.jackson.annotation.JsonIgnore
-import com.fasterxml.jackson.annotation.JsonProperty
+import kotlinx.serialization.Contextual
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.polymorphic
+import kotlinx.serialization.modules.subclass
+import kotlinx.serialization.Transient
+import kotlinx.serialization.SerialName
 import io.mockk.every
 import io.mockk.mockk
 import org.vaxcer.web.annotation.ExceptionHandler
@@ -10,12 +19,12 @@ import org.vaxcer.web.annotation.Produces
 import org.vaxcer.web.error.ResponseStatusException
 import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpMethod
+import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.HttpStatus
 import org.vaxcer.web.http.MediaType
 import org.vaxcer.web.http.ResponseEntity
-import org.vaxcer.web.json.JacksonJsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import org.vaxcer.web.routing.Router
 import org.vaxcer.web.template.TemplateEngine
 import org.vaxcer.web.template.View
@@ -25,26 +34,26 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import tools.jackson.dataformat.cbor.CBORMapper
-import tools.jackson.dataformat.smile.SmileMapper
+import kotlinx.serialization.cbor.Cbor
 import java.nio.file.Path
 import kotlin.reflect.KType
+import kotlin.reflect.typeOf
 import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ProducesTest {
+    @Serializable
     data class User(val name: String, val id: Int, val email: String? = null)
 
     private val kim = User("김", 1)
-
-    /** Jackson marks null with xsi:nil, which keeps it distinct from an empty string. */
-    private val nullEmail = "<email xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/>"
+    private val builtins = BuiltinBodyFormats()
 
     private fun handlers(controller: Any, vararg writers: MessageBodyWriter, engine: TemplateEngine? = null): Map<String, suspend (Map<String, String>) -> HttpResponse> =
-        ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper()), customBodyWriters = writers.toList(), templateEngine = engine)
+        ControllerRegistrar(Router(), KotlinxJsonCodec(), customBodyWriters = writers.toList(), templateEngine = engine)
             .register(controller).associate { route ->
                 route.pattern.raw to { sent: Map<String, String> ->
                     route.handler.handle(mockk {
@@ -58,14 +67,9 @@ class ProducesTest {
     private val HttpResponse.text get() = body.decodeToString()
 
     inner class Formats {
-        @GetMapping("/xml") @Produces(MediaType.APPLICATION_XML) fun xml() = kim
-        @GetMapping("/xml-list") @Produces(MediaType.TEXT_XML) fun xmlList() = listOf(kim)
-        @GetMapping("/atom") @Produces("application/atom+xml") fun atom() = kim
-        @GetMapping("/yaml") @Produces(MediaType.APPLICATION_YAML) fun yaml() = kim
         @GetMapping("/csv") @Produces(MediaType.TEXT_CSV) fun csv() = listOf(kim, User("Lee, \"J\"", 2, "j@example.com"))
         @GetMapping("/csv-empty") @Produces(MediaType.TEXT_CSV) suspend fun noRows(): ResponseEntity<List<User>> = ResponseEntity.ok(emptyList())
         @GetMapping("/cbor") @Produces(MediaType.APPLICATION_CBOR) fun cbor() = kim
-        @GetMapping("/smile") @Produces(MediaType.APPLICATION_SMILE) fun smile() = kim
         @GetMapping("/plain") @Produces(MediaType.TEXT_PLAIN) fun plain() = 42
         @GetMapping("/html") @Produces(MediaType.TEXT_HTML) fun html() = "<h1>안녕</h1>"
         @GetMapping("/js") @Produces(MediaType.TEXT_JAVASCRIPT) fun js() = "alert(1)"
@@ -78,13 +82,8 @@ class ProducesTest {
     @Test
     fun `an annotated handler encodes its value in the declared format`() = runTest {
         val routes = handlers(Formats())
-        val xml = "<name>김</name><id>1</id>$nullEmail"
         val json = """{"name":"김","id":1,"email":null}"""
         val expected = mapOf(
-            "/xml" to ("application/xml" to "<User>$xml</User>"),
-            "/xml-list" to ("text/xml; charset=UTF-8" to "<List><item>$xml</item></List>"),
-            "/atom" to ("application/atom+xml" to "<User>$xml</User>"),
-            "/yaml" to ("application/yaml" to "---\nname: \"김\"\nid: 1\nemail: null\n"),
             "/csv" to ("text/csv; charset=UTF-8" to "name,id,email\n김,1,\n\"Lee, \"\"J\"\"\",2,j@example.com\n"),
             "/csv-empty" to ("text/csv; charset=UTF-8" to "name,id,email\n"),
             "/plain" to ("text/plain; charset=UTF-8" to "42"),
@@ -99,11 +98,70 @@ class ProducesTest {
             assertNull(actual.headers["Vary"], path)
         }
         assertContentEquals(byteArrayOf(1, 2), routes.getValue("/png")(emptyMap()).body)
-        assertEquals("김", CBORMapper().readTree(routes.getValue("/cbor")(emptyMap()).body)["name"].stringValue())
-        assertEquals("김", SmileMapper().readTree(routes.getValue("/smile")(emptyMap()).body)["name"].stringValue())
+        assertEquals(kim, Cbor.decodeFromByteArray(User.serializer(), routes.getValue("/cbor")(emptyMap()).body))
         val stream = routes.getValue("/ndjson")(emptyMap())
         assertEquals("application/x-ndjson", stream.type)
         assertEquals("$json\n$json\n", stream.stream!!.toList().joinToString("") { it.decodeToString() })
+    }
+
+    @Serializable
+    private class Blob(val data: ByteArray)
+
+    @Test
+    fun `built-in writers reject incomplete generic declarations with a format error`() {
+        val type = typeOf<List<Map<String, *>>>()
+        for (format in listOf(MediaType.APPLICATION_CBOR, MediaType.TEXT_CSV)) {
+            val error = assertFailsWith<IllegalStateException> {
+                ReturnValueWriter(KotlinxJsonCodec(), HttpStatus.OK, type, listOf(format), builtins.writers)
+            }
+            assertContains(error.message.orEmpty(), "cannot write $type as $format")
+        }
+    }
+
+    @Test
+    fun `negotiation offers only writable formats for a generic body known at runtime`() = runTest {
+        val formats = listOf(MediaType.APPLICATION_CBOR, MediaType.TEXT_CSV, MediaType.APPLICATION_JSON)
+        val request = mockk<HttpRequest> { every { headers } returns HttpHeaders.of("Accept" to "application/cbor, text/csv") }
+        val writer = ReturnValueWriter(KotlinxJsonCodec(), HttpStatus.OK, typeOf<ResponseEntity<*>>(), formats, builtins.writers)
+        val list = writer.write(ResponseEntity.ok(listOf(kim)), request)
+        assertEquals("application/json", list.type)
+        assertEquals("Accept", list.headers["Vary"])
+        assertEquals("application/cbor", writer.write(ResponseEntity.ok(kim), request).type)
+    }
+
+    @Test
+    fun `CBOR reads and writes byte array properties as byte strings`() {
+        val mediaType = MediaType.APPLICATION_CBOR
+        val writer = builtins.writers.single { mediaType in it.mediaTypes }
+        val reader = builtins.readers.single { mediaType in it.mediaTypes }
+        val blob = Blob(byteArrayOf(0, -1))
+        val bytes = "bf64646174614200ffff".hexToByteArray() // {_ "data": h'00ff'}
+        assertContentEquals(bytes, writer.write(blob, typeOf<Blob>(), mediaType))
+        assertContentEquals(blob.data, (reader.read(bytes, typeOf<Blob>(), mediaType) as Blob).data)
+    }
+
+    private interface Event
+
+    @Serializable
+    private data class Envelope(@Contextual val value: Any) : Event
+
+    @Test
+    fun `CBOR uses contextual and polymorphic serializers from the application`() {
+        val json = Json {
+            serializersModule = SerializersModule {
+                contextual(Any::class) { Long.serializer() }
+                polymorphic(Event::class) { subclass(Envelope::class) }
+            }
+        }
+        val formats = BuiltinBodyFormats(json)
+        val mediaType = MediaType.APPLICATION_CBOR
+        val writer = formats.writers.single { mediaType in it.mediaTypes }
+        val reader = formats.readers.single { mediaType in it.mediaTypes }
+        for ((type, value) in listOf(typeOf<Any>() to 42L, typeOf<Event>() to Envelope(42L))) {
+            assertTrue(writer.supports(type))
+            assertTrue(reader.supports(type))
+            assertEquals(value, reader.read(writer.write(value, type, mediaType), type, mediaType))
+        }
     }
 
     @Produces(MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML, MediaType.TEXT_CSV)
@@ -117,7 +175,7 @@ class ProducesTest {
 
     @Test
     fun `Accept selects one of several declared formats`() = runTest {
-        val users = handlers(Negotiated()).getValue("/users")
+        val users = handlers(Negotiated(), FixedWriter(listOf("application/xml", "application/yaml"))).getValue("/users")
         val cases = mapOf(
             "*/*" to "application/json",
             "text/csv" to "text/csv; charset=UTF-8",
@@ -138,7 +196,7 @@ class ProducesTest {
 
     @Test
     fun `the closest format declaration applies and errors keep their own format`() = runTest {
-        val routes = handlers(Negotiated())
+        val routes = handlers(Negotiated(), FixedWriter(listOf("application/xml", "application/yaml")))
         val accept = mapOf("Accept" to "application/xml")
         assertEquals("application/yaml", routes.getValue("/override")(accept).type)
         assertEquals("application/cbor", routes.getValue("/header")(accept).type)
@@ -148,8 +206,11 @@ class ProducesTest {
     class UnknownFormat { @GetMapping("/a") @Produces("application/unknown") fun get() = mapOf("a" to 1) }
     class ObjectAsText { @GetMapping("/a") @Produces("text/plain") fun get() = User("a", 1) }
     class ScalarAsCsv { @GetMapping("/a") @Produces("text/csv") fun get() = listOf(1) }
+    @Serializable
     data class Node(val name: String, val parent: Node?)
+    @Serializable
     data class Order(val id: Int, val items: List<User>)
+    @Serializable
     data class Labels(val id: Int, val values: Map<String, String>)
     class ListOfObjectsAsCsv { @GetMapping("/a") @Produces("text/csv") fun get() = Order(1, emptyList()) }
     class MapAsCsv { @GetMapping("/a") @Produces("text/csv") fun get() = Labels(1, emptyMap()) }
@@ -176,14 +237,16 @@ class ProducesTest {
 
     @Test
     fun `a Content-Type header selects the encoding or fails instead of sending mislabeled JSON`() = runTest {
-        val routes = handlers(RuntimeFormat())
-        assertEquals("<User><name>a</name><id>1</id>$nullEmail</User>", routes.getValue("/xml")(emptyMap()).text)
+        val routes = handlers(RuntimeFormat(), FixedWriter(listOf("application/xml")))
+        assertEquals("custom", routes.getValue("/xml")(emptyMap()).text)
         assertEquals("name,id,email\na,1,\n", routes.getValue("/any")(emptyMap()).text)
         assertFailsWith<IllegalStateException> { routes.getValue("/unknown")(emptyMap()) }
     }
 
-    data class Address(val city: String, @JsonProperty("zip_code") val zip: String?)
-    data class Contact(val name: String, val address: Address?, val tags: List<String>, val scores: List<Int?>, val balance: Int, @JsonIgnore val secret: String = "x")
+    @Serializable
+    data class Address(val city: String, @SerialName("zip_code") val zip: String?)
+    @Serializable
+    data class Contact(val name: String, val address: Address?, val tags: List<String>, val scores: List<Int?>, val balance: Int, @Transient val secret: String = "x")
 
     class Contacts {
         @GetMapping("/contacts") @Produces(MediaType.TEXT_CSV)
@@ -214,7 +277,7 @@ class ProducesTest {
 
     @Test
     fun `a registered writer replaces a built-in format but not JSON`() = runTest {
-        assertEquals("custom", handlers(Formats(), FixedWriter(listOf("application/xml"))).getValue("/xml")(emptyMap()).text)
+        assertEquals("custom", handlers(Formats(), FixedWriter(listOf("text/csv"))).getValue("/csv")(emptyMap()).text)
         assertFailsWith<IllegalStateException> { handlers(Formats(), FixedWriter(listOf("application/json"))) }
     }
 

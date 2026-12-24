@@ -1,14 +1,20 @@
 package org.vaxcer.test
 
 import org.vaxcer.web.http.HttpMethod
+import org.vaxcer.web.json.JsonCodec
+import org.vaxcer.web.json.KotlinxJsonCodec
 import kotlinx.coroutines.flow.count
 import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Test
-import tools.jackson.databind.json.JsonMapper
+import java.lang.reflect.Type
 import java.net.http.WebSocket
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
+import kotlin.reflect.KType
+import kotlin.reflect.typeOf
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -34,7 +40,7 @@ class TestHelpersTest {
 
     @Test
     fun `when request configuration replaces a JSON body then the chosen bytes and content type win`() {
-        val request = testRequest(JsonMapper.builder().build(), mapOf("a" to "b")) {
+        val request = testRequest(KotlinxJsonCodec(), mapOf("a" to "b")) {
             body("hello".encodeToByteArray(), "text/plain")
         }.toRequest(HttpMethod.POST, "/messages")
         assertEquals("hello", request.bodyAsText())
@@ -109,11 +115,67 @@ class TestHelpersTest {
     @Test
     fun `when a response sets cookies with attributes then lookup returns their names and values`() {
         val response = TestResponse(
-            "GET /", 200, mapOf("set-cookie" to listOf("session=abc; Path=/; HttpOnly", "theme=dark")), ByteArray(0), JsonMapper(),
+            "GET /", 200, mapOf("set-cookie" to listOf("session=abc; Path=/; HttpOnly", "theme=dark")), ByteArray(0), KotlinxJsonCodec(),
         )
         assertEquals(mapOf("session" to "abc", "theme" to "dark"), response.cookies)
         response.expectCookie("session", "abc")
         assertFailsWith<AssertionError> { response.expectCookie("theme", "light") }
+    }
+
+    @Test
+    fun `JSON pointers distinguish null from missing values and compare numbers by value`() {
+        val bytes = """{"a/b~c":[null,2.0,1e2]}""".encodeToByteArray()
+        val response = TestResponse("GET /", 200, emptyMap(), bytes, KotlinxJsonCodec())
+        response.expectBody(mapOf("a/b~c" to listOf(null, 2, 100)))
+        response.expectJson("/a~1b~0c/0", null)
+        assertFailsWith<AssertionError> { response.expectJson("/a~1b~0c/00", null) }
+        assertFailsWith<AssertionError> { response.expectJson("/a~1b~0c/1", "2.0") }
+        assertFailsWith<AssertionError> { response.expectJson("/missing", null) }
+    }
+
+    @Test
+    fun `response assertions honor the application settings for special floating point values`() {
+        val codec = KotlinxJsonCodec(Json { allowSpecialFloatingPointValues = true })
+        val expected = mapOf("ratio" to Double.NaN)
+        val bytes = codec.write(expected)
+        val response = TestResponse("GET /", 200, emptyMap(), bytes, codec)
+        response.expectJson("/ratio", Double.NaN).expectBody(expected)
+        assertFailsWith<AssertionError> { TestResponse("GET /", 200, emptyMap(), bytes, KotlinxJsonCodec()).json }
+    }
+
+    @Test
+    fun `a supplied codec converts request bodies expected values and typed responses`() {
+        val codec = object : JsonCodec {
+            override fun write(value: Any?) = JsonPrimitive("id-$value").toString().encodeToByteArray()
+            override fun read(bytes: ByteArray, type: Type): Any {
+                assertEquals(Int::class.java, type)
+                return bytes.decodeToString().removeSurrounding("\"").removePrefix("id-").toInt()
+            }
+        }
+        val bytes = testRequest(codec, 42) {}.bodyBytes()!!
+        val response = TestResponse("POST /", 200, emptyMap(), bytes, codec)
+        assertEquals(JsonPrimitive("id-42"), response.json)
+        assertEquals(42, response.expectBody(42).body<Int>())
+    }
+
+    @Test
+    fun `request bodies and response assertions pass the declared element type to the codec`() {
+        val values = listOf<Number?>(42, null)
+        val declared = typeOf<List<Number?>>()
+        val json = """[{"type":"int","value":42},null]"""
+        val codec = object : JsonCodec by KotlinxJsonCodec() {
+            override fun write(value: Any?, type: KType): ByteArray {
+                assertEquals(declared, type)
+                assertEquals(values, value)
+                return json.encodeToByteArray()
+            }
+        }
+        val request = testRequest(codec, null) { body(values, declared) }
+        assertContentEquals(json.encodeToByteArray(), request.bodyBytes())
+        assertEquals(JsonCodec.CONTENT_TYPE, request.headers.single().second)
+        TestResponse("GET /", 200, emptyMap(), json.encodeToByteArray(), codec).expectBody(values, declared)
+        val nested = """{"values":$json}""".encodeToByteArray()
+        TestResponse("GET /", 200, emptyMap(), nested, codec).expectJson("/values", values, declared)
     }
 
     @Test

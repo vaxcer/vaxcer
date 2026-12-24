@@ -99,8 +99,8 @@ class Cache {
 
 | 타입 | 기본값 |
 |---|---|
-| `JsonMapper` | Kotlin 모듈을 넣은 Jackson 3 매퍼 |
-| `JsonCodec` | `JacksonJsonCodec` |
+| `Json` | [`defaultJson()`](./json#json-mapper) |
+| `JsonCodec` | [`KotlinxJsonCodec`](./json#custom-codec) |
 | `ErrorHandler` | `DefaultErrorHandler` |
 | `EventPublisher` | [앱 내부 이벤트 발행](#application-events) |
 | `WebClient` | `vaxcer.http.client.*` 설정을 쓰는 클라이언트 |

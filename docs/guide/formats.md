@@ -1,29 +1,32 @@
 ---
-description: "XML·YAML 요청 읽기, CSV 등 응답 형식 선택하기, 파일·ZIP 다운로드 제공하기"
+description: JSON과 CBOR 요청 읽기, CSV 등 응답 형식 선택하기, 파일과 ZIP 다운로드 제공하기
 ---
 
 # 요청과 응답 형식
 
-서버는 기본적으로 객체를 JSON으로 주고받습니다. 다른 형식으로 응답하려면 핸들러나 컨트롤러 클래스에 `@Produces`를, 다른 형식의 요청 본문을 읽으려면 [`@Consumes`](#request-body)를 붙이세요. 아래 컨트롤러를 실행하려면 앱의 `build.gradle.kts`에 XML과 CSV 모듈을 추가하세요.
+서버는 기본적으로 객체를 [JSON](./json)으로 주고받습니다. 다른 형식으로 응답하려면 핸들러나 컨트롤러 클래스에 `@Produces`를 붙이세요. 다른 형식의 요청 본문을 읽으려면 [`@Consumes`](#request-body)를 붙이세요.
+
+다음 컨트롤러는 사용자 한 명의 정보를 JSON과 CBOR로, 사용자 목록을 JSON과 CSV로 제공합니다. 앱의 `build.gradle.kts`에 [직렬화 플러그인](./json)을 적용하고 CBOR 의존성을 추가하세요.
 
 ```kotlin
 dependencies {
-    implementation("tools.jackson.dataformat:jackson-dataformat-xml")
-    implementation("tools.jackson.dataformat:jackson-dataformat-csv")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-cbor:1.13.0")
 }
 ```
 
 ```kotlin
+import kotlinx.serialization.Serializable
 import org.vaxcer.web.annotation.*
 import org.vaxcer.web.http.MediaType
 
+@Serializable
 data class User(val id: Long, val name: String)
 
 @Controller
 @RequestMapping("/users")
 class UserController(private val users: UserService) {
     @GetMapping("/{id}")
-    @Produces(MediaType.APPLICATION_XML)
+    @Produces(MediaType.APPLICATION_JSON, MediaType.APPLICATION_CBOR)
     suspend fun get(@PathVariable id: Long): User = users.get(id)
 
     @GetMapping
@@ -38,16 +41,11 @@ class UserController(private val users: UserService) {
 
 ## 지원하는 형식 {#formats}
 
-XML, YAML, CSV, CBOR, Smile을 사용하려면 앱에 Jackson 모듈을 추가하세요. 버전은 vaxcer가 가져오는 Jackson BOM을 따르므로 생략합니다.
-
 | 형식 | 미디어 타입 | 반환 타입 | 추가할 의존성 |
 |---|---|---|---|
-| JSON | `application/json`, `+json`으로 끝나는 타입 | 객체 | 없음 |
-| XML | `application/xml`, `text/xml`, `+xml`로 끝나는 타입 | 객체 | `tools.jackson.dataformat:jackson-dataformat-xml` |
-| YAML | `application/yaml`, `application/x-yaml`, `text/yaml` | 객체 | `tools.jackson.dataformat:jackson-dataformat-yaml` |
-| CSV | `text/csv` | 객체 또는 객체 컬렉션 | `tools.jackson.dataformat:jackson-dataformat-csv` |
-| CBOR | `application/cbor` | 객체 | `tools.jackson.dataformat:jackson-dataformat-cbor` |
-| Smile | `application/x-jackson-smile` | 객체 | `tools.jackson.dataformat:jackson-dataformat-smile` |
+| JSON | `application/json`, `+json`으로 끝나는 타입 | 직렬화할 수 있는 값 | 없음 |
+| CSV | `text/csv` | 직렬화할 수 있는 객체 또는 객체 컬렉션 | 없음 |
+| CBOR | `application/cbor` | 직렬화할 수 있는 값 | `org.jetbrains.kotlinx:kotlinx-serialization-cbor:1.13.0` |
 | 일반 텍스트 | `text/plain` | 숫자, 불리언, 열거형, UUID, 날짜와 시각 | 없음 |
 | HTML, JavaScript, CSS, SVG 등 | 모든 타입 | `String` | 없음 |
 | 이미지, PDF 등 | 모든 타입 | `ByteArray`, `Path`, `File` | 없음 |
@@ -56,9 +54,17 @@ XML, YAML, CSV, CBOR, Smile을 사용하려면 앱에 Jackson 모듈을 추가�
 
 `String`, `ByteArray`, 파일은 이미 완성된 본문으로 보고 변환하지 않습니다. 문자열은 UTF-8로 보냅니다. 예를 들어 `@Produces(MediaType.TEXT_HTML)`로 문자열을 반환하면 응답 헤더는 `Content-Type: text/html; charset=UTF-8`입니다. SSE, 바이트, 파일을 보낼 때는 charset을 추가하지 않습니다.
 
-`@Produces`에 지정한 형식으로 반환 타입을 변환할 수 없으면 앱이 시작되지 않습니다. `Any`나 `ResponseEntity<*>`처럼 본문 타입을 미리 알 수 없으면 요청을 처리할 때 검사합니다.
+객체를 반환하는 핸들러의 `@Produces`에 CSV나 CBOR를 지정하면 서버는 앱을 시작할 때 반환 타입을 해당 형식으로 변환할 라이터를 찾습니다. 라이터가 없으면 앱이 시작되지 않습니다. `Any`나 `ResponseEntity<*>`처럼 본문 타입을 미리 알 수 없으면 요청을 처리할 때 검사합니다. 기본 JSON 코덱은 요청 본문을 읽거나 응답 본문을 쓸 때 직렬화기를 찾습니다.
+
+CSV나 CBOR 본문에 제네릭 타입을 쓰려면 `List<User>`나 `ResponseEntity<List<User>>`처럼 타입 인자를 모두 지정하세요. 핸들러가 목록을 `Any`나 `ResponseEntity<*>`로 반환하면 기본 라이터가 원소 타입을 알 수 없습니다. 서버는 JSON처럼 목록을 변환할 수 있는 형식을 선택합니다. 선언한 형식 중 목록을 변환할 수 있는 형식이 없으면 500으로 응답합니다.
+
+`KotlinxJsonCodec`을 쓰면 기본 CBOR 코덱도 [앱의 `Json` 인스턴스](./json#json-mapper)에 등록한 직렬화기를 사용합니다. CBOR로 주고받는 DTO에는 CBOR와 호환되는 직렬화기를 사용하세요. `JsonObject`처럼 JSON 전용 직렬화기를 쓰는 타입은 CBOR로 변환할 수 없습니다.
+
+기본 CBOR 코덱은 DTO의 `ByteArray` 프로퍼티를 바이트 문자열로 읽고 씁니다. Kotlin 클라이언트에서 `kotlinx.serialization`을 사용한다면 `Cbor { alwaysUseByteString = true }`로 설정하세요.
 
 ## CSV {#csv}
+
+`KotlinxJsonCodec`을 쓰면 CSV 변환기는 열 이름과 행의 값을 정할 때 앱의 `Json` 인스턴스에 설정한 이름 변환 규칙과 직렬화기를 사용합니다. `@Contextual` 필드의 직렬화기도 같은 `Json` 인스턴스에 등록하세요.
 
 기본 CSV 변환기는 UTF-8로 응답을 인코딩합니다. 다른 문자셋을 사용하려면 `@Produces("text/csv; charset=EUC-KR")`처럼 `charset`을 지정하세요. 지정한 문자셋으로 표현할 수 없는 문자는 오류 없이 `?` 같은 대체 문자로 바뀝니다. 예를 들어 EUC-KR에서는 `김똠`이 `김?`이 됩니다. 원본 값을 그대로 보존해야 하면 UTF-8을 사용하세요.
 
@@ -72,10 +78,19 @@ graalvmNative {
 }
 ```
 
-첫 줄은 열 이름입니다. 열은 반환 타입의 프로퍼티에서 정하므로 빈 목록도 열 이름을 보냅니다. 중첩 객체는 `address.city`처럼 열을 나누고, 값의 목록은 한 칸에 세미콜론으로 이어 씁니다.
+첫 줄은 열 이름입니다. 열은 선언한 반환 타입의 직렬화기로 정하므로 빈 목록도 열 이름을 보냅니다. 중첩 객체는 `address.city`처럼 열을 나누고, 값의 목록은 한 칸에 세미콜론으로 이어 씁니다. `UInt`처럼 단순한 값을 감싼 값 클래스의 목록도 같은 방식으로 씁니다.
+
+JSON에 `encodeDefaults = false`를 설정해도 CSV 변환기는 기본값을 출력합니다. 직렬화기가 필드를 생략하면 CSV 내보내기에 실패합니다. 예를 들어 `@EncodeDefault(EncodeDefault.Mode.NEVER)`를 붙이면 값이 기본값과 같을 때 직렬화기가 해당 필드를 생략합니다. 이때는 어노테이션을 제거하거나 CSV 전용 타입을 사용하세요.
+
+값이 `null`이면 셀을 비워 둡니다. 열이 하나뿐이고 값이 비어 있으면 CSV를 읽는 프로그램이 빈 줄과 구분할 수 있도록 `""`를 출력합니다.
 
 ```kotlin
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class Address(val city: String, val zip: String?)
+
+@Serializable
 data class Contact(val name: String, val address: Address?, val tags: List<String>)
 ```
 
@@ -178,50 +193,40 @@ suspend fun documents(@PathVariable id: Long): ResponseEntity<Flow<ByteArray>> {
 
 ## 요청 본문 {#request-body}
 
-`@Consumes`에 받을 형식을 지정하면 요청의 `Content-Type`에 맞춰 `@RequestBody`를 읽습니다. XML, YAML, CBOR, Smile을 [같은 의존성](#formats)으로 읽을 수 있습니다.
+`@Consumes`에 받을 형식을 지정하면 요청의 `Content-Type`에 맞춰 `@RequestBody`를 읽습니다. CBOR를 받으려면 [CBOR 의존성](#formats)을 추가하세요.
 
-위의 `UserController`에 다음 메서드를 추가하세요. `POST /users`는 JSON이나 XML을 읽고 생성한 사용자를 JSON으로 반환합니다.
+위의 `UserController`에 다음 메서드를 추가하세요. `POST /users/preview`는 JSON이나 CBOR를 읽고 사용자 정보를 JSON으로 반환합니다.
 
 ```kotlin
-@PostMapping
-@Consumes(MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML)
-suspend fun create(@RequestBody user: User): User = users.create(user)
+@PostMapping("/preview")
+@Consumes(MediaType.APPLICATION_JSON, MediaType.APPLICATION_CBOR)
+fun preview(@RequestBody user: User): User = user
 ```
 
+예를 들어 기존 사용자 정보를 CBOR로 받아 그 바이트를 핸들러에 보내세요.
+
 ```sh
-curl -H 'Content-Type: application/xml' -d '<User><id>1</id><name>Kim</name></User>' http://localhost:8080/users
+curl -s -H 'Accept: application/cbor' http://localhost:8080/users/1 -o user.cbor
+curl -H 'Content-Type: application/cbor' --data-binary @user.cbor http://localhost:8080/users/preview
 ```
 
 - 지정하지 않은 형식은 415로, 문법이 잘못된 본문은 400으로 응답합니다.
 - 요청에 `Content-Type`이 없으면 첫 번째 형식으로 읽습니다.
 - `@Consumes`가 없으면 객체는 JSON만 읽습니다. `String`과 `ByteArray`는 각각 텍스트와 바이트를 그대로 읽습니다.
 - 메서드의 `@Consumes`는 클래스에 붙인 것을 대신합니다. `String`이나 `ByteArray` 본문에도 적용됩니다.
-- XML의 외부 엔티티와 DTD 엔티티는 확장하지 않습니다.
 - CSV 본문은 객체로 변환하지 않습니다. `String`이나 `Flow<String>`으로 받아 직접 읽으세요.
 
-## 형식 추가와 매퍼 교체 {#custom}
+## 형식 추가하기 {#custom}
 
-Jackson 매퍼가 있는 형식은 `JacksonBodyCodec` Vaxel로 추가합니다. 요청과 응답에 모두 적용됩니다. 내장 형식의 미디어 타입을 지정하면 내장 매퍼 대신 사용합니다. 아래 설정은 `null` 필드를 XML에서 제외합니다.
+XML, YAML, Smile 등 다른 형식으로 객체를 주고받으려면 응답에는 `MessageBodyWriter` Vaxel을, 요청에는 `MessageBodyReader` Vaxel을 등록하세요. 각 구현체에서 원하는 라이브러리를 사용할 수 있습니다. 요청 본문이 잘못됐으면 리더에서 `BindingException`을 던지세요. 리더에서 지원하는 미디어 타입을 `@Consumes`에 지정하세요.
 
-```kotlin
-@Configuration
-class XmlConfig {
-    @Vaxel
-    fun xmlCodec(): JacksonBodyCodec = JacksonBodyCodec(
-        XmlMapper.builder()
-            .addModule(KotlinModule.Builder().build())
-            .changeDefaultPropertyInclusion { it.withValueInclusion(JsonInclude.Include.NON_NULL) }
-            .build(),
-        MediaType.APPLICATION_XML, MediaType.TEXT_XML,
-    )
-}
-```
-
-[`JsonMapper` 설정](./json#json-mapper)은 JSON에만 적용됩니다.
-
-다른 변환 방식이 필요하면 응답에는 `MessageBodyWriter`를, 요청에는 `MessageBodyReader`를 구현하세요. 다음 예제는 `Contact`를 vCard로 변환합니다.
+다음 예제는 `Contact`를 vCard로 변환합니다.
 
 ```kotlin
+import org.vaxcer.core.Component
+import org.vaxcer.web.mvc.MessageBodyWriter
+import kotlin.reflect.KType
+
 @Component
 class VCardWriter(private val cards: VCardFormatter) : MessageBodyWriter {
     override val mediaTypes = listOf("text/vcard")
@@ -231,4 +236,4 @@ class VCardWriter(private val cards: VCardFormatter) : MessageBodyWriter {
 }
 ```
 
-여러 변환기가 같은 형식과 타입을 지원하면 [`@Order`](./di) 값이 작은 쪽을 사용합니다. JSON 변환을 바꾸려면 `JsonCodec` Vaxel을 등록하세요. `MessageBodyWriter`나 `MessageBodyReader`에 JSON 타입을 지정하면 앱이 시작되지 않습니다.
+여러 변환기가 같은 형식과 타입을 지원하면 [`@Order`](./di) 값이 작은 쪽을 사용합니다. JSON 변환을 바꾸려면 [`JsonCodec` Vaxel](./json#custom-codec)을 등록하세요. `MessageBodyWriter`나 `MessageBodyReader`에 JSON 타입을 지정하면 앱이 시작되지 않습니다.

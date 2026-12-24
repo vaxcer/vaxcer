@@ -108,11 +108,9 @@ internal class NativeMetadataGenerator(
         types += binaryName(declaration)
         // Types produced by factory methods.
         declaration.getDeclaredFunctions().filter { it.annotation(VAXEL) != null }.forEach { visit(it.returnType?.resolve()) }
-        // Property types for Jackson and property binding, sealed subclasses, and companion objects.
+        // The serialization plugin can generate a companion after KSP has visited the class.
+        if (declaration.annotation(SERIALIZABLE) != null) types += binaryName(declaration) + "\$Companion"
         declaration.getAllProperties().forEach { visit(it.type.resolve()) }
-        declaration.getAllFunctions().filter { it.annotation(JSON_SETTER) != null }.forEach {
-            visit(it.parameters.singleOrNull()?.type?.resolve())
-        }
         declaration.primaryConstructor?.parameters?.forEach { visit(it.type.resolve()) }
         declaration.getSealedSubclasses().forEach { visitClass(it, types, seen, visit) }
         declaration.declarations.filterIsInstance<KSClassDeclaration>().filter { it.isCompanionObject }.forEach { visitClass(it, types, seen, visit) }

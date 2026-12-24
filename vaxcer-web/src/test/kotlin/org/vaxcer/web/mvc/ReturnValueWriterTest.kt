@@ -1,5 +1,6 @@
 package org.vaxcer.web.mvc
 
+import kotlinx.serialization.Serializable
 import io.mockk.every
 import io.mockk.mockk
 import org.vaxcer.web.http.HttpHeaders
@@ -8,23 +9,27 @@ import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.HttpStatus
 import org.vaxcer.web.http.ResponseEntity
 import org.vaxcer.web.http.ServerSentEvent
-import org.vaxcer.web.json.JacksonJsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
-import com.fasterxml.jackson.annotation.JsonTypeInfo
-import com.fasterxml.jackson.annotation.JsonTypeName
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.polymorphic
+import kotlinx.serialization.modules.subclass
 import org.junit.jupiter.api.Test
 import kotlin.reflect.KType
 import kotlin.reflect.typeOf
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class ReturnValueWriterTest {
-    private val codec = JacksonJsonCodec(defaultJsonMapper())
+    private val codec = KotlinxJsonCodec()
 
     private suspend inline fun <reified T> write(
         elements: Flow<T>,
@@ -168,36 +173,82 @@ class ReturnValueWriterTest {
         }
     }
 
-    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
+    @Serializable
     private sealed interface Pet
 
-    @JsonTypeName("cat")
+    @SerialName("cat")
+    @Serializable
     private data class Cat(val name: String) : Pet
 
     private interface Shape
 
+    @Serializable
+    @SerialName("circle")
     private data class Circle(val radius: Int) : Shape
+
+    @Serializable
+    private open class Animal(val name: String = "Rex")
+
+    @Serializable
+    private class Dog(val breed: String) : Animal()
+
+    @Test
+    fun `a declared base class limits the response to its own properties`() = runTest {
+        val writer = ReturnValueWriter(codec, HttpStatus.OK, typeOf<Animal>())
+        assertEquals("""{"name":"Rex"}""", writer.write(Dog("lab"), mockk()).body.decodeToString())
+    }
+
+    @Test
+    fun `a non-sealed interface requires its implementations in the application module`() = runTest {
+        val type = typeOf<List<Shape>>()
+        val circles = listOf(Circle(1))
+        assertFailsWith<SerializationException> {
+            ReturnValueWriter(codec, HttpStatus.OK, type).write(circles, mockk())
+        }
+        val json = Json {
+            serializersModule = SerializersModule { polymorphic(Shape::class) { subclass(Circle::class) } }
+        }
+        val writer = ReturnValueWriter(KotlinxJsonCodec(json), HttpStatus.OK, type)
+        assertEquals("""[{"type":"circle","radius":1}]""", writer.write(circles, mockk()).body.decodeToString())
+    }
 
     @Test
     fun `containers keep the type IDs and the subclass properties of their elements`() = runTest {
         val request = mockk<HttpRequest> { every { headers } returns HttpHeaders() }
         suspend fun json(type: KType, value: Any) = ReturnValueWriter(codec, HttpStatus.OK, type).write(value, request)
         val cat = Cat("Coco")
-        val expected = "{\"kind\":\"cat\",\"name\":\"Coco\"}"
+        val expected = "{\"type\":\"cat\",\"name\":\"Coco\"}"
         assertEquals("[$expected]", json(typeOf<List<Pet>>(), listOf(cat)).body.decodeToString())
         assertEquals("[$expected]", json(typeOf<ResponseEntity<List<Pet>>>(), ResponseEntity(listOf(cat))).body.decodeToString())
         assertEquals("{\"a\":$expected}", json(typeOf<Map<String, Pet>>(), mapOf("a" to cat)).body.decodeToString())
         assertEquals("[[$expected]]", json(typeOf<Flow<List<Pet>>>(), flowOf(listOf(cat))).text())
-        assertEquals("[{\"radius\":1}]", json(typeOf<List<Shape>>(), listOf(Circle(1))).body.decodeToString())
         val events = flowOf(ServerSentEvent(listOf(cat)))
         assertEquals("data:[$expected]\n\n", json(typeOf<Flow<ServerSentEvent<List<Pet>>>>(), events).text())
+    }
+
+    @Test
+    fun `a dynamic map key preserves the declared value type`() = runTest {
+        val cat = Cat("Coco")
+        val writer = ReturnValueWriter(codec, HttpStatus.OK, typeOf<Map<*, Pet>>())
+        val body = writer.write(mapOf(1 to cat), mockk()).body
+        assertEquals(mapOf("1" to cat), codec.read(body, typeOf<Map<String, Pet>>()))
+    }
+
+    @Test
+    fun `a dynamic pair element preserves the declared type of the other element`() = runTest {
+        val pair = Cat("Coco") to mapOf("id" to 1)
+        val type = typeOf<Pair<Pet, *>>()
+        for (declared in listOf(type, typeOf<Pair<Pet, Map<*, *>>>())) {
+            val writer = ReturnValueWriter(codec, HttpStatus.OK, declared)
+            assertEquals(pair, codec.read(writer.write(pair, mockk()).body, type))
+        }
     }
 
     @Test
     fun `events written as JSON keep the event object`() = runTest {
         val request = mockk<HttpRequest> { every { headers } returns HttpHeaders() }
         val event = ServerSentEvent(listOf<Pet>(Cat("Coco")), id = "7")
-        val expected = codec.write(event).decodeToString()
+        val expected = """{"data":[{"type":"cat","name":"Coco"}],"event":null,"id":"7","retry":null,"comment":null}"""
         val single = ReturnValueWriter(codec, HttpStatus.OK, typeOf<ServerSentEvent<List<Pet>>>()).write(event, request)
         assertEquals(expected, single.body.decodeToString())
         for ((type, body) in mapOf("application/json" to "[$expected]", "application/x-ndjson" to "$expected\n")) {

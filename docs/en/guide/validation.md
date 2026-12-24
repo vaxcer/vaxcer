@@ -20,6 +20,8 @@ dependencies {
 
 Place the controller in the same package as the application class or in a subpackage. Use `@field:` to put constraints on Kotlin data class fields. To validate the fields of a nested object, add `@field:Valid` to the property that holds it.
 
+Apply the [serialization plugin](./json) in the module containing `CreateUser`.
+
 ```kotlin
 package com.example
 
@@ -30,7 +32,9 @@ import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class CreateUser(
     @field:NotBlank val name: String,
     @field:Email(message = "Enter a valid email address") val email: String,

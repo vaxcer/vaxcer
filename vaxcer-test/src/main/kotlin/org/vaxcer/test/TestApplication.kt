@@ -3,7 +3,7 @@ package org.vaxcer.test
 import org.vaxcer.VaxcerApplication
 import org.vaxcer.VaxcerBuilder
 import org.vaxcer.runVaxcer
-import tools.jackson.databind.json.JsonMapper
+import org.vaxcer.web.json.JsonCodec
 import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.seconds
 
@@ -23,12 +23,9 @@ public class TestApplication internal constructor(
 ) : AutoCloseable {
     public val port: Int get() = application.port
 
-    /** Uses the application's JsonMapper. Accessing this client in worker mode throws [IllegalStateException]. */
+    /** Uses the application's [JsonCodec]. Accessing this client in worker mode throws [IllegalStateException]. */
     public val client: TestClient by lazy {
-        TestClient(
-            "http://127.0.0.1:${application.port}",
-            application.container.getOrNull<JsonMapper>() ?: JsonMapper.builder().findAndAddModules().build(),
-        )
+        TestClient("http://127.0.0.1:${application.port}", application.container.get<JsonCodec>())
     }
 
     public fun <T : Any> vaxel(type: KClass<T>): T = application.container.get(type)

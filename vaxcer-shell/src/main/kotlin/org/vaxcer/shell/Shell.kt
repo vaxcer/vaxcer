@@ -66,7 +66,7 @@ internal class ShellSession(
 
     suspend fun execute(command: Invocation) {
         val receiver = container.get(command.target.type, command.target.name)
-        output.write(command.invoke(receiver), command.format)
+        output.write(command.invoke(receiver), command.format, command.returnType)
     }
 
     suspend fun execute(words: List<String>) {

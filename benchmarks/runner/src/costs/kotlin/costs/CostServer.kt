@@ -13,9 +13,11 @@ import jdk.jfr.Event
 import jdk.jfr.Recording
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.Serializable
 import java.lang.management.ManagementFactory
 import java.nio.file.Path
 
+@Serializable
 data class Payload(@field:NotBlank val name: String)
 
 @Controller

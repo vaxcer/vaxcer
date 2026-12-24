@@ -1,8 +1,12 @@
 package org.vaxcer.test
 
+import org.vaxcer.web.json.JsonCodec
+import org.vaxcer.web.json.KotlinxJsonCodec
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.opentest4j.AssertionFailedError
-import tools.jackson.databind.JsonNode
-import tools.jackson.databind.json.JsonMapper
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.net.URLEncoder
@@ -14,7 +18,7 @@ import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
-import kotlin.reflect.javaType
+import kotlin.reflect.KType
 import kotlin.reflect.typeOf
 
 /**
@@ -30,7 +34,7 @@ import kotlin.reflect.typeOf
  */
 public class TestClient(
     public val baseUrl: String,
-    @PublishedApi internal val mapper: JsonMapper,
+    private val codec: JsonCodec = KotlinxJsonCodec(),
 ) {
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
 
@@ -49,13 +53,13 @@ public class TestClient(
         request("PATCH", path, body, configure)
 
     public fun request(method: String, path: String, body: Any? = null, configure: TestRequest.() -> Unit = {}): TestResponse {
-        val request = testRequest(mapper, body, configure)
+        val request = testRequest(codec, body, configure)
         val uri = URI.create(baseUrl + path + request.queryString())
         val builder = HttpRequest.newBuilder(uri).timeout(request.timeout)
         request.headers.forEach { (name, value) -> builder.header(name, value) }
         builder.method(method, request.bodyBytes()?.let(HttpRequest.BodyPublishers::ofByteArray) ?: HttpRequest.BodyPublishers.noBody())
         val response = http.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray())
-        return TestResponse("$method $path", response.statusCode(), response.headers().map(), response.body() ?: ByteArray(0), mapper)
+        return TestResponse("$method $path", response.statusCode(), response.headers().map(), response.body() ?: ByteArray(0), codec)
     }
 
     /**
@@ -82,16 +86,16 @@ public class TestClient(
     }
 }
 
-internal fun testRequest(mapper: JsonMapper, body: Any?, configure: TestRequest.() -> Unit): TestRequest =
-    TestRequest().apply {
+internal fun testRequest(codec: JsonCodec, body: Any?, configure: TestRequest.() -> Unit): TestRequest =
+    TestRequest(codec).apply {
         if (body != null) {
-            rawBody = mapper.writeValueAsString(body)
-            header("Content-Type", "application/json")
+            rawBody = codec.write(body).decodeToString(throwOnInvalidSequence = true)
+            header("Content-Type", JsonCodec.CONTENT_TYPE)
         }
         configure()
     }
 
-public class TestRequest internal constructor() {
+public class TestRequest internal constructor(private val codec: JsonCodec = KotlinxJsonCodec()) {
     internal val headers = ArrayList<Pair<String, String>>()
     private val query = ArrayList<Pair<String, String>>()
     /** Sends this string as the body. Set `Content-Type` with [header]. */
@@ -115,6 +119,11 @@ public class TestRequest internal constructor() {
     public fun cookie(name: String, value: String) {
         cookies[name] = value
         header("Cookie", cookies.entries.joinToString("; ") { (k, v) -> "$k=$v" })
+    }
+
+    /** Encodes [value] as JSON using its declared [type], including polymorphic element types. */
+    public fun body(value: Any?, type: KType) {
+        body(codec.write(value, type), JsonCodec.CONTENT_TYPE)
     }
 
     /** Sends [body] verbatim with [contentType]. */
@@ -177,7 +186,7 @@ public class TestResponse internal constructor(
     private val headers: Map<String, List<String>>,
     /** The raw response body. */
     public val bytes: ByteArray,
-    @PublishedApi internal val mapper: JsonMapper,
+    @PublishedApi internal val codec: JsonCodec,
 ) {
     /** The response body as a UTF-8 string. */
     public val body: String by lazy { String(bytes, StandardCharsets.UTF_8) }
@@ -190,9 +199,9 @@ public class TestResponse internal constructor(
     }
 
     /** The response body as JSON. */
-    public val json: JsonNode by lazy {
+    public val json: JsonElement by lazy {
         try {
-            mapper.readTree(body)
+            readTree(bytes)
         } catch (e: Exception) {
             throw AssertionFailedError("Response body for $request is not JSON: $body", e)
         }
@@ -205,11 +214,7 @@ public class TestResponse internal constructor(
         if (actual != expected) throw AssertionFailedError("Unexpected value for cookie '$name' on $request", expected, actual)
     }
 
-    public inline fun <reified T> body(): T {
-        @OptIn(ExperimentalStdlibApi::class)
-        val type = mapper.typeFactory.constructType(typeOf<T>().javaType)
-        return mapper.readValue(body, type)
-    }
+    public inline fun <reified T> body(): T = codec.read(bytes, typeOf<T>()) as T
 
     public fun expectStatus(expected: Int): TestResponse = apply {
         if (status != expected) throw AssertionFailedError("Unexpected response status for $request. Body: ${body.take(500)}", expected, status)
@@ -224,10 +229,18 @@ public class TestResponse internal constructor(
      * Compares the value at JSON Pointer [pointer], such as `/name` or `/items/0/id`.
      * Converts [expected] to JSON before comparing. This supports data classes and lists and treats equivalent numeric values as equal.
      */
-    public fun expectJson(pointer: String, expected: Any?): TestResponse = apply {
+    public fun expectJson(pointer: String, expected: Any?): TestResponse = checkJson(pointer, expected, null)
+
+    /** Encodes [expected] using its declared [type] before comparing it at [pointer]. */
+    public fun expectJson(pointer: String, expected: Any?, type: KType): TestResponse = checkJson(pointer, expected, type)
+
+    private fun checkJson(pointer: String, expected: Any?, type: KType?): TestResponse = apply {
         val actual = json.at(pointer)
-        if (actual.isMissingNode) throw AssertionFailedError("Response JSON for $request has no value at '$pointer'. Body: ${body.take(500)}")
-        val expectedNode: JsonNode = mapper.valueToTree(expected)
+            ?: throw AssertionFailedError("Response JSON for $request has no value at '$pointer'. Body: ${body.take(500)}")
+        val expectedNode = if (type == null && expected is JsonElement) expected else {
+            val encoded = if (type == null) codec.write(expected) else codec.write(expected, type)
+            readTree(encoded)
+        }
         if (!sameJson(expectedNode, actual)) {
             throw AssertionFailedError("Unexpected JSON value at '$pointer' in the response to $request", expectedNode.toString(), actual.toString())
         }
@@ -236,16 +249,38 @@ public class TestResponse internal constructor(
     /** Compares the entire JSON response body. */
     public fun expectBody(expected: Any?): TestResponse = expectJson("", expected)
 
+    /** Compares the entire JSON response body using the declared [type] of [expected]. */
+    public fun expectBody(expected: Any?, type: KType): TestResponse = expectJson("", expected, type)
+
     override fun toString(): String = "$request -> $status $body"
 
+    private fun readTree(bytes: ByteArray): JsonElement =
+        (codec as? KotlinxJsonCodec ?: treeCodec).read(bytes, typeOf<JsonElement>()) as JsonElement
+
     private companion object {
-        fun sameJson(a: JsonNode, b: JsonNode): Boolean = when {
-            a.isNumber && b.isNumber -> a.decimalValue().compareTo(b.decimalValue()) == 0
-            a.isArray && b.isArray -> a.size() == b.size() && (0 until a.size()).all { sameJson(a.get(it), b.get(it)) }
-            a.isObject && b.isObject -> {
-                val left = a.properties().associate { it.key to it.value }
-                val right = b.properties().associate { it.key to it.value }
-                left.keys == right.keys && left.all { (k, v) -> sameJson(v, right.getValue(k)) }
+        val treeCodec = KotlinxJsonCodec()
+
+        fun JsonElement.at(pointer: String): JsonElement? {
+            if (pointer.isEmpty()) return this
+            require(pointer.startsWith('/')) { "A nonempty JSON Pointer must start with '/'" }
+            var target = this
+            for (token in pointer.drop(1).split('/')) {
+                target = when (target) {
+                    is JsonObject -> target[token.replace("~1", "/").replace("~0", "~")]
+                    is JsonArray -> token.toIntOrNull()?.takeIf { it.toString() == token }?.let(target::getOrNull)
+                    is JsonPrimitive -> null
+                } ?: return null
+            }
+            return target
+        }
+
+        fun sameJson(a: JsonElement, b: JsonElement): Boolean = when {
+            a is JsonArray && b is JsonArray -> a.size == b.size && a.indices.all { sameJson(a[it], b[it]) }
+            a is JsonObject && b is JsonObject -> a.keys == b.keys && a.all { (k, v) -> sameJson(v, b.getValue(k)) }
+            a is JsonPrimitive && b is JsonPrimitive && !a.isString && !b.isString && a != b -> {
+                val left = a.content.toBigDecimalOrNull()
+                val right = b.content.toBigDecimalOrNull()
+                left != null && right != null && left.compareTo(right) == 0
             }
             else -> a == b
         }

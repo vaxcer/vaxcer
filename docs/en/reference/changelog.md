@@ -8,7 +8,7 @@ Read the entry for your target release and any releases you skip when upgrading.
 
 | Version | Main changes |
 |---|---|
-| [1.5.0](./releases/v1-5-0){#v1-5-0} | Packages moved to `org.vaxcer`. Project CLI and worker mode, H2/SQL Server/Oracle support, pagination and streaming SQL queries, NDJSON and SSE clients, KSP build checks, API versions, retries and circuit breakers, and job locks |
+| [1.5.0](./releases/v1-5-0){#v1-5-0} | Packages moved to `org.vaxcer`. [JSON uses `kotlinx.serialization`](./releases/v1-5-0#json). Project CLI and worker mode, H2/SQL Server/Oracle support, pagination and streaming SQL queries, NDJSON and SSE clients, KSP build checks, API versions, retries and circuit breakers, and job locks |
 | [1.4.1](./releases/v1-4-1){#v1-4-1} | The Maven group changed to `org.vaxcer`. Module names and Kotlin packages are unchanged. |
 | [1.4.0](./releases/v1-4-0){#v1-4-0} | Request and response formats such as XML, YAML, and CSV, OpenAPI 3.2, Flyway migrations, and HTTP parameter validation |
 | [1.3.0](./releases/v1-3-0){#v1-3-0} | Java 25 is required. Configuration keys and module names changed. |

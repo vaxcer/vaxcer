@@ -2,16 +2,13 @@
 plugins {
     id("vaxcer.kotlin-app")
     id("com.google.devtools.ksp")
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.graalvm.native)
 }
 
 dependencies {
     implementation(project(":vaxcer"))
-    implementation("tools.jackson.dataformat:jackson-dataformat-xml")
-    implementation("tools.jackson.dataformat:jackson-dataformat-yaml")
-    implementation("tools.jackson.dataformat:jackson-dataformat-csv")
-    implementation("tools.jackson.dataformat:jackson-dataformat-cbor")
-    implementation("tools.jackson.dataformat:jackson-dataformat-smile")
+    implementation(libs.kotlinx.serialization.cbor)
     ksp(project(":vaxcer-ksp"))
 }
 

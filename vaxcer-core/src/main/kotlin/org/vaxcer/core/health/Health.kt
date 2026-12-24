@@ -2,7 +2,12 @@ package org.vaxcer.core.health
 
 public enum class HealthStatus { UP, DOWN }
 
-/** The result of one health check. [details] must be serializable to JSON and must not contain secrets. */
+/**
+ * The result of one health check. Keep secrets out of [details].
+ * Use JSON values, lists and string-keyed maps. The default codec also writes [java.time.Instant],
+ * [java.time.Duration] and [java.util.UUID] as strings unless the application provides a serializer.
+ * Other objects need a serializer that the application's JSON codec can resolve.
+ */
 public class Health(
     public val status: HealthStatus,
     public val details: Map<String, Any?> = emptyMap(),

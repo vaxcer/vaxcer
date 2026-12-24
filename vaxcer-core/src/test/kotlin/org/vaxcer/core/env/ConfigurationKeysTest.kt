@@ -96,10 +96,12 @@ class ConfigurationKeysTest {
         val input = """
             {"properties":[
               {"type":"kotlin.String","extra":{"name":"hidden"},"name":"foo.bar"},
+              {"name":42},
               {"name":"foo.mode","enumValues":["one","two"]}
             ],"version":1}
         """.trimIndent()
         assertEquals(listOf("foo.bar", "foo.mode"), ConfigurationMetadata.read(input.byteInputStream()))
         assertEquals(emptyList(), ConfigurationMetadata.read(input.replace(":1}", ":2}").byteInputStream()))
+        assertEquals(emptyList(), ConfigurationMetadata.read(input.replace(":1}", ":\"1\"}").byteInputStream()))
     }
 }

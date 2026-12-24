@@ -92,6 +92,7 @@ public final class org/vaxcer/data/EntityTable : org/vaxcer/data/MappedTable {
 }
 
 public final class org/vaxcer/data/GroupCount {
+	public static final field Companion Lorg/vaxcer/data/GroupCount$Companion;
 	public fun <init> (Ljava/lang/Object;J)V
 	public final fun component1 ()Ljava/lang/Object;
 	public final fun component2 ()J
@@ -102,6 +103,21 @@ public final class org/vaxcer/data/GroupCount {
 	public final fun getValue ()Ljava/lang/Object;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class org/vaxcer/data/GroupCount$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public fun <init> (Lkotlinx/serialization/KSerializer;)V
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lorg/vaxcer/data/GroupCount;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lorg/vaxcer/data/GroupCount;)V
+	public final fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class org/vaxcer/data/GroupCount$Companion {
+	public final fun serializer (Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;
 }
 
 public final class org/vaxcer/data/GroupCountKt {
@@ -142,6 +158,7 @@ public class org/vaxcer/data/MappedTable {
 }
 
 public final class org/vaxcer/data/Page {
+	public static final field Companion Lorg/vaxcer/data/Page$Companion;
 	public fun <init> (Ljava/util/List;JIJ)V
 	public final fun component1 ()Ljava/util/List;
 	public final fun component2 ()J
@@ -158,6 +175,21 @@ public final class org/vaxcer/data/Page {
 	public final fun getTotalPages ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class org/vaxcer/data/Page$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public fun <init> (Lkotlinx/serialization/KSerializer;)V
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lorg/vaxcer/data/Page;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lorg/vaxcer/data/Page;)V
+	public final fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class org/vaxcer/data/Page$Companion {
+	public final fun serializer (Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;
 }
 
 public final class org/vaxcer/data/PoolProperties {
@@ -218,6 +250,7 @@ public abstract interface annotation class org/vaxcer/data/Select : java/lang/an
 }
 
 public final class org/vaxcer/data/Slice {
+	public static final field Companion Lorg/vaxcer/data/Slice$Companion;
 	public fun <init> (Ljava/util/List;JIZ)V
 	public final fun component1 ()Ljava/util/List;
 	public final fun component2 ()J
@@ -232,6 +265,21 @@ public final class org/vaxcer/data/Slice {
 	public final fun getSize ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class org/vaxcer/data/Slice$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public fun <init> (Lkotlinx/serialization/KSerializer;)V
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lorg/vaxcer/data/Slice;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lorg/vaxcer/data/Slice;)V
+	public final fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class org/vaxcer/data/Slice$Companion {
+	public final fun serializer (Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;
 }
 
 public final class org/vaxcer/data/SortOrder : java/lang/Enum {
@@ -304,9 +352,5 @@ public class org/vaxcer/data/TableWhere {
 	public final fun whereIn (Lkotlin/reflect/KProperty1;Lorg/vaxcer/data/EntityTable;Lkotlin/reflect/KProperty1;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun whereIn$default (Lorg/vaxcer/data/TableWhere;Lkotlin/reflect/KProperty1;Lorg/vaxcer/data/EntityTable;Lkotlin/reflect/KProperty1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun whereJsonText (Lkotlin/reflect/KProperty1;Ljava/util/List;Ljava/lang/String;)V
-}
-
-public final class org/vaxcer/data/json/JacksonColumnsKt {
-	public static final fun getDefaultMapper ()Ltools/jackson/databind/json/JsonMapper;
 }
 

@@ -51,15 +51,15 @@ Vaxcer reads the file once during startup and checks that it contains a single J
 | `@RequestBody` | Objects use JSON, strings use plain text, and byte arrays use binary. A `Flow<T>` of objects uses NDJSON. With [`@Consumes`](./formats#request-body), the generator lists each declared media type with the request body schema. |
 | `@FormField` | A `multipart/form-data` schema if a field is a file, otherwise `application/x-www-form-urlencoded` |
 | Return type | Response schema. For `ResponseEntity<T>`, `Flow<T>`, and similar types, the schema uses `T`. `@ResponseStatus` sets the status code. HEAD operations and 1xx, 204, 205, and 304 responses have no body schema. |
-| Data classes | `components.schemas`, with Jackson `@JsonProperty` and `@JsonIgnore`, nullability, enums, and generic type arguments |
+| Data classes | `components.schemas` reflects `@SerialName`, `@Transient`, nullability, enums, and generic type arguments. |
 
 List and set parameters in the query or headers, and collection-valued form fields, are optional by default. For example, omitting `@RequestParam tags: List<String>` gives the handler an empty list. Adding `@Size(min = 1)` in the default validation group marks this parameter as required. For a nullable query parameter such as `List<String>?` that receives `null` when omitted, `@Size` alone leaves the parameter optional.
 
-Jackson's `ObjectNode` describes a JSON object with arbitrary keys. `ArrayNode` describes an array. Scalar nodes use their Jackson JSON representation. For example, a `BinaryNode` is a Base64 string. `JsonNode` accepts objects, arrays, and scalar values.
+For [JSON trees](./json#json-nodes), `JsonObject` describes an object with arbitrary keys and `JsonArray` describes an array. `JsonPrimitive` accepts a string, number, boolean, or null. `JsonElement` accepts any JSON value.
 
-For a DTO that accepts a value through a `@JsonSetter` method or field, the schema uses the Jackson input name. A property used only for input has `writeOnly: true`. For example, the `avatarUrl` property in `AvatarPatch` accepts both omission and an explicit `null`. [PATCH request example](./json#patch-fields)
+For an `@Serializable` DTO, the generator checks the serializer to determine which fields are required. With the default JSON settings, a nullable field without a default is required and accepts `null`. Add `= null` if callers can omit the field. A property with `@Required` remains required even if it has a default. A `ByteArray` property in a JSON object is an array of integers.
 
-The generator reads default-group Jakarta Validation constraints on DTO properties and handler parameters. It maps numeric bounds and signs, `@Size` for strings, arrays, or maps, and simple portable `@Pattern` expressions without flags. For sealed types with Jackson name-based type IDs stored in a property, it generates `oneOf` and `discriminator` when it can resolve the subtype names. Use a document customizer for other validation groups, serialization rules, or schema keywords.
+The generator reads default-group Jakarta Validation constraints on DTO properties and handler parameters. It maps numeric bounds and signs, `@Size` for strings, arrays, or maps, and simple portable `@Pattern` expressions without flags. For sealed `@Serializable` types with a discriminator property, it generates `oneOf` and `discriminator` when it can resolve the subtype names. Use a document customizer for other validation groups, serialization rules, or schema keywords.
 
 In both 3.2 versions, `itemSchema` describes each item in an NDJSON request or response and each event in an SSE response. A route registered with `HttpMethod.QUERY` appears as `query`. A `CONNECT` route appears under `additionalOperations.CONNECT`.
 

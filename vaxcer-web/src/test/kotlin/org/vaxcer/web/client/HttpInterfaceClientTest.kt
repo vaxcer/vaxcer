@@ -2,25 +2,72 @@ package org.vaxcer.web.client
 
 import org.vaxcer.web.annotation.GetMapping
 import org.vaxcer.web.annotation.PathVariable
+import org.vaxcer.web.annotation.PostMapping
+import org.vaxcer.web.annotation.RequestBody
 import org.vaxcer.web.annotation.RequestHeader
 import org.vaxcer.web.annotation.RequestMapping
 import org.vaxcer.web.annotation.RequestParam
 import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpStatus
-import org.vaxcer.web.json.JacksonJsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.Serializable
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class HttpInterfaceClientTest {
-    private val codec = JacksonJsonCodec(defaultJsonMapper())
+    private val codec = KotlinxJsonCodec()
+
+    private interface Counters {
+        @PostMapping("/count")
+        suspend fun count(@RequestBody count: UInt): UInt
+    }
+
+    @Test
+    fun `an unsigned body keeps its Kotlin value across the client proxy`() = runTest {
+        val interceptor = ClientInterceptor { request, _ ->
+            assertEquals("4294967295", request.body?.decodeToString())
+            ClientResponse(request.method, request.url, HttpStatus.OK, HttpHeaders.of(), request.body, codec)
+        }
+        WebClient.create("https://example.com", interceptors = listOf(interceptor)).use { client ->
+            val counters = HttpInterfaceClients.create(Counters::class, client)
+            assertEquals(UInt.MAX_VALUE, counters.count(UInt.MAX_VALUE))
+        }
+    }
+
+    @Serializable
+    @JvmInline
+    value class Label(val text: String?)
+
+    private interface Labels {
+        @PostMapping("/label")
+        suspend fun save(@RequestBody label: Label)
+
+        @PostMapping("/optional")
+        suspend fun saveOptional(@RequestBody label: Label?)
+    }
+
+    @Test
+    fun `a wrapped null sends JSON null and an absent label omits the body`() = runTest {
+        val bodies = mutableListOf<String?>()
+        val interceptor = ClientInterceptor { request, _ ->
+            bodies += request.body?.decodeToString()
+            ClientResponse(request.method, request.url, HttpStatus.OK, HttpHeaders.of(), null, codec)
+        }
+        WebClient.create("https://example.com", interceptors = listOf(interceptor)).use { client ->
+            val labels = HttpInterfaceClients.create(Labels::class, client)
+            labels.save(Label(null))
+            labels.saveOptional(Label(null))
+            labels.saveOptional(null)
+            assertEquals(listOf("null", "null", null), bodies)
+        }
+    }
 
     @RequestMapping("/orders")
     private interface Orders {

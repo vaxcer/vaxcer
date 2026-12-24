@@ -53,7 +53,10 @@ class UserApiTest(private val client: TestClient, private val users: UserReposit
 | 요청 | `get`, `delete`, `head`, `post(path, body)`, `put`, `patch`, `request(method, path, body)` |
 | 요청 설정 | `{ header(name, value); query(name, value); bearer(token); cookie(name, value); rawBody = "..."; body(bytes, contentType); form(...); multipart { ... }; timeout = ... }` |
 | 검증 | `expectStatus(201)`, `expectHeader(name, value)`, `expectCookie(name, value)`, `expectJson("/a/0/b", value)`, `expectBody(value)` |
-| 값 | `status`, `body`(문자열), `bytes`(바이트 배열), `json`(`JsonNode`), `body<T>()`, `header(name)`, `cookies`(`Set-Cookie`의 이름과 값) |
+| JSON 타입 지정(`KType`) | `body(value, type)`, `expectJson("/a/0/b", value, type)`, `expectBody(value, type)` |
+| 값 | `status`, `body`(문자열), `bytes`(바이트 배열), `json`(`JsonElement`), `body<T>()`, `header(name)`, `cookies`(`Set-Cookie`의 이름과 값) |
+
+`@VaxcerTest`나 `startTestApplication`이 제공하는 클라이언트는 요청 객체와 `body<T>()`에 앱의 [JSON 코덱](./json)을 사용합니다. 클라이언트를 직접 만들 때는 `TestClient(baseUrl, codec)`이나 `ControllerTestClient(controller, codec = codec)`으로 코덱을 지정하세요. 두 클라이언트 모두 기본값은 `KotlinxJsonCodec()`입니다.
 
 `body`로 전달한 값은 JSON으로 보냅니다. NDJSON처럼 본문 형식을 직접 지정하려면 예제처럼 `rawBody`에 문자열을 넣으세요.
 
@@ -64,6 +67,17 @@ client.post("/events") {
     header("Content-Type", "application/x-ndjson")
     rawBody = "{\"name\":\"a\"}\n{\"name\":\"b\"}"
 }.expectStatus(200)
+```
+
+`Pet`이 `@Serializable`을 붙인 sealed 인터페이스라면 `List<Pet>`을 전달해 각 원소의 JSON 타입 식별자를 유지하세요. `TestClient`와 `ControllerTestClient`에서 같은 방법을 쓸 수 있습니다. 응답의 `pets` 필드에 있는 목록을 검사할 때는 `expectJson("/pets", pets, petListType)`을 쓰세요.
+
+```kotlin
+import kotlin.reflect.typeOf
+
+val pets = listOf(Cat("Ada"))
+val petListType = typeOf<List<Pet>>()
+client.post("/pets") { body(pets, petListType) }
+    .expectBody(pets, petListType)
 ```
 
 ## 폼, 파일, 쿠키

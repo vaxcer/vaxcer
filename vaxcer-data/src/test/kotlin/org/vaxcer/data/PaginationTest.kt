@@ -1,5 +1,7 @@
 package org.vaxcer.data
 
+import kotlinx.serialization.json.Json
+import org.vaxcer.core.json.defaultJson
 import org.vaxcer.core.pagination.PageRequest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,6 +24,16 @@ class PaginationTest {
         assertEquals(1L, total(2))
         assertEquals(2L, total(3))
         assertEquals(Long.MAX_VALUE / 2 + 1, total(Long.MAX_VALUE))
+    }
+
+    @Test
+    fun `page JSON includes the derived totals and rejects inconsistent values`() {
+        val page = Page(listOf("a"), 0, 1, 2)
+        val text = defaultJson().encodeToString(page)
+        assertEquals("""{"content":["a"],"page":0,"size":1,"totalElements":2,"totalPages":2,"hasNext":true}""", text)
+        assertEquals(text, Json.encodeToString(page))
+        assertEquals(page, defaultJson().decodeFromString<Page<String>>(text))
+        assertFailsWith<IllegalArgumentException> { defaultJson().decodeFromString<Page<String>>(text.replace("true", "false")) }
     }
 
     private data class User(val id: Long, val name: String)
