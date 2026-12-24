@@ -10,6 +10,7 @@ dependencies {
     api(libs.coroutines.core)
     api(libs.kotlinx.serialization.json)
     implementation(libs.classgraph)
+    implementation(libs.snakeyaml.engine)
     implementation(libs.tomlj)
     implementation(libs.slf4j.api)
     testImplementation(libs.coroutines.test)
