@@ -12,7 +12,7 @@ RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon --console=plai
     -Dorg.gradle.jvmargs=-Xmx1500m -Pkotlin.compiler.execution.strategy=in-process \
     :samples:native-check:nativeCompile
 
-FROM python:3.13-slim
+FROM python:3.15-slim
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 COPY --from=build /src/samples/native-check/build/native/nativeCompile/native-check /app/native-check
 COPY samples/native-check/verify.py /app/verify.py
