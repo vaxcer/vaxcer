@@ -11,7 +11,7 @@ plugins {
     kotlin("jvm") version "2.5.0"
     kotlin("plugin.serialization") version "2.5.0"
     id("com.google.devtools.ksp") version "2.3.16"
-    id("org.graalvm.buildtools.native") version "1.1.20"
+    id("org.graalvm.buildtools.native") version "1.1.21"
 }
 
 kotlin { jvmToolchain(25) }
