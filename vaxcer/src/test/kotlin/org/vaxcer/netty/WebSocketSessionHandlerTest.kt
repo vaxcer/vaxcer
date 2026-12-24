@@ -1,5 +1,9 @@
 package org.vaxcer.netty
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import io.mockk.mockk
 import io.netty.buffer.Unpooled
 import io.netty.channel.embedded.EmbeddedChannel
@@ -15,16 +19,25 @@ import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.websocket.WebSocketHandler
 import org.vaxcer.web.websocket.WebSocketMessage
+import org.vaxcer.web.websocket.WebSocketSession
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
+import java.io.IOException
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 class WebSocketSessionHandlerTest {
     private val runtime = ServerRuntime(null)
@@ -45,8 +58,8 @@ class WebSocketSessionHandlerTest {
         channel.finishAndReleaseAll()
     }
 
-    private fun start(handler: WebSocketHandler) {
-        val session = WebSocketSessionHandler(request, runtime, handler, channel.eventLoop().asCoroutineDispatcher())
+    private fun start(context: CoroutineContext = channel.eventLoop().asCoroutineDispatcher(), handler: WebSocketHandler) {
+        val session = WebSocketSessionHandler(request, runtime, handler, context)
         channel.pipeline().addLast(session)
         session.start()
         channel.runPendingTasks()
@@ -147,5 +160,113 @@ class WebSocketSessionHandlerTest {
         channel.runPendingTasks()
         assertTrue(channel.config().isAutoRead)
         assertEquals((0 until 20).map { "m$it" }, received)
+    }
+
+    @Test
+    fun `when the peer closes then the handler finishes the messages it already received`() {
+        val release = CompletableDeferred<Unit>()
+        val received = mutableListOf<String>()
+        start { session ->
+            for (message in session.incoming) {
+                release.await()
+                received += (message as WebSocketMessage.Text).text
+            }
+        }
+        repeat(20) { inbound(TextWebSocketFrame("m$it")) }
+        inbound(CloseWebSocketFrame(4000, "bye"))
+        assertEquals(4000, closeCode())
+        assertFalse(channel.isActive)
+        assertEquals(emptyList(), received)
+
+        release.complete(Unit)
+        channel.runPendingTasks()
+        assertEquals((0 until 20).map { "m$it" }, received)
+    }
+
+    /** Runs [finish] after the peer closes and returns the levels of the session's log entries. */
+    private fun logLevelsAfterPeerClose(finish: suspend (WebSocketSession) -> Unit): List<Level> {
+        val logger = LoggerFactory.getLogger(WebSocketSessionHandler::class.java) as Logger
+        val previous = logger.level
+        val events = ListAppender<ILoggingEvent>().apply { start() }
+        logger.level = Level.DEBUG
+        logger.addAppender(events)
+        try {
+            val release = CompletableDeferred<Unit>()
+            start { session ->
+                session.incoming.receive()
+                release.await()
+                finish(session)
+            }
+            inbound(TextWebSocketFrame("hi"))
+            inbound(CloseWebSocketFrame(1000, ""))
+            release.complete(Unit)
+            channel.runPendingTasks()
+            return events.list.map { it.level }
+        } finally {
+            logger.detachAppender(events)
+            logger.level = previous
+        }
+    }
+
+    @Test
+    fun `when a send fails after the peer closes then the failure is logged at debug level`() {
+        assertEquals(listOf(Level.DEBUG), logLevelsAfterPeerClose { it.send("reply") })
+    }
+
+    @Test
+    fun `when the handler's own IO fails after the peer closes then the failure is logged as a warning`() {
+        assertEquals(listOf(Level.WARN), logLevelsAfterPeerClose { throw IOException("disk full") })
+    }
+
+    @Test
+    fun `when the server closes first then the client's reply cancels the handler at once`() {
+        var job: Job? = null
+        start { session ->
+            job = currentCoroutineContext()[Job]
+            session.incoming.receive()
+            session.close(1000, "done")
+            awaitCancellation()
+        }
+        inbound(TextWebSocketFrame("hi"))
+        assertEquals(1000, closeCode())
+        assertTrue(job!!.isActive)
+
+        inbound(CloseWebSocketFrame(1000, "done"))
+        assertFalse(channel.isActive)
+        assertTrue(job!!.isCancelled)
+    }
+
+    @Test
+    fun `when the handler does not finish after the peer closes then it is cancelled after the grace period`() {
+        // A closed EmbeddedChannel drops the timers of its event loop, so the session needs its own clock.
+        val scheduler = TestCoroutineScheduler()
+        var job: Job? = null
+        start(StandardTestDispatcher(scheduler)) { session ->
+            job = currentCoroutineContext()[Job]
+            session.incoming.receive()
+            awaitCancellation()
+        }
+        inbound(TextWebSocketFrame("hi"))
+        inbound(CloseWebSocketFrame(4000, "bye"))
+        assertEquals(4000, closeCode())
+        scheduler.advanceTimeBy(5.seconds)
+        assertTrue(job!!.isActive)
+
+        scheduler.runCurrent()
+        assertTrue(job!!.isCancelled)
+    }
+
+    @Test
+    fun `when the connection is lost without a close frame then the handler is cancelled at once`() {
+        var job: Job? = null
+        start { session ->
+            job = currentCoroutineContext()[Job]
+            session.incoming.receive()
+            awaitCancellation()
+        }
+        inbound(TextWebSocketFrame("hi"))
+        channel.close()
+        channel.runPendingTasks()
+        assertTrue(job!!.isCancelled)
     }
 }
