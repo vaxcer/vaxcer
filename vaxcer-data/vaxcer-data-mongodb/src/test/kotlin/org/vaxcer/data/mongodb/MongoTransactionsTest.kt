@@ -9,18 +9,33 @@ import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.vaxcer.core.EventListener
+import org.vaxcer.core.EventPhase
+import org.vaxcer.core.EventPublisher
+import org.vaxcer.core.container.VaxelContainer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import java.util.Collections
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+
+data class OrderPlaced(val id: String)
+
+class OrderListener(private val calls: MutableList<String>) {
+    @EventListener(phase = EventPhase.AFTER_COMMIT)
+    fun placed(event: OrderPlaced) {
+        calls += "listener:${event.id}"
+    }
+}
 
 class MongoTransactionsTest {
     private val session = mockk<ClientSession>(relaxUnitFun = true)
@@ -130,5 +145,65 @@ class MongoTransactionsTest {
         assertEquals(1, attempts)
         verify(exactly = 1) { session.close() }
         coVerify(exactly = 0) { session.abortTransaction() }
+    }
+
+    private val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val container = VaxelContainer().apply {
+        registerInstance("orderListener", OrderListener(calls))
+        refresh()
+    }
+    private val events = container.get<EventPublisher>()
+
+    @AfterEach
+    fun closeContainer() = container.close()
+
+    @Test
+    fun `after-commit listeners start after the commit and the call waits for them after closing the session`() = runTest {
+        coEvery { session.commitTransaction() } coAnswers { calls += "commit" }
+        every { session.close() } answers { calls += "close" }
+
+        client.transactional { events.publish(OrderPlaced("o-1")) }
+
+        assertEquals(listOf("commit", "close", "listener:o-1"), calls)
+    }
+
+    @Test
+    fun `no after-commit listener runs when the block or the commit fails`() = runTest {
+        every { session.hasActiveTransaction() } returns true
+        assertFailsWith<IllegalStateException> {
+            client.transactional {
+                events.publish(OrderPlaced("o-1"))
+                error("Block failed")
+            }
+        }
+        coEvery { session.commitTransaction() } throws IllegalStateException("Commit failed")
+        assertFailsWith<IllegalStateException> { client.transactional { events.publish(OrderPlaced("o-2")) } }
+
+        assertEquals(emptyList(), calls)
+    }
+
+    @Test
+    fun `cancellation during commit keeps the result and still runs after-commit listeners`() = runTest {
+        val committing = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        coEvery { session.commitTransaction() } coAnswers {
+            committing.complete(Unit)
+            finish.await()
+        }
+        var result: String? = null
+        val job = launch {
+            result = client.transactional {
+                events.publish(OrderPlaced("o-1"))
+                "committed"
+            }
+        }
+        committing.await()
+        job.cancel()
+        finish.complete(Unit)
+        job.join()
+        while (calls.isEmpty()) yield()
+
+        assertEquals("committed", result)
+        assertEquals(listOf("listener:o-1"), calls)
     }
 }

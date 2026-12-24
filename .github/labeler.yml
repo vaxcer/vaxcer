@@ -2,17 +2,33 @@ vaxcer:
   - changed-files:
       - any-glob-to-any-file: 'vaxcer/**'
 
+bom:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-bom/**'
+
+cli:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-cli/**'
+
 core:
   - changed-files:
       - any-glob-to-any-file: 'vaxcer-core/**'
+
+shell:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-shell/**'
 
 runtime:
   - changed-files:
       - any-glob-to-any-file: 'vaxcer-runtime/**'
 
+grpc:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-grpc/**'
+
 web:
   - changed-files:
-      - any-glob-to-any-file: ['vaxcer-web/**', 'vaxcer-grpc/**']
+      - any-glob-to-any-file: 'vaxcer-web/**'
 
 data:
   - changed-files:
@@ -32,9 +48,17 @@ data-komapper:
   - changed-files:
       - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-komapper/**'
 
+data-mongodb:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-mongodb/**'
+
 data-kafka:
   - changed-files:
       - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-kafka/**'
+
+data-rabbitmq:
+  - changed-files:
+      - any-glob-to-any-file: 'vaxcer-data/vaxcer-data-rabbitmq/**'
 
 data-redis:
   - changed-files:
@@ -112,18 +136,21 @@ build:
           - '**/Dockerfile.dockerignore'
 
 dependencies:
-  - changed-files:
-      - any-glob-to-any-file:
-          - 'gradle/libs.versions.toml'
-          - 'gradle/wrapper/gradle-wrapper.properties'
-          - 'docs/package.json'
-          - 'docs/package-lock.json'
-          - '.github/dependabot.yml'
+  - any:
+      - head-branch: '^dependabot/'
+      - changed-files:
+          - any-glob-to-any-file:
+              - 'gradle/libs.versions.toml'
+              - 'gradle/wrapper/gradle-wrapper.properties'
+              - 'docs/package.json'
+              - 'docs/package-lock.json'
+              - '.github/dependabot.yml'
 
 ci:
   - changed-files:
       - any-glob-to-any-file:
           - '.github/workflows/**'
+          - '.github/scripts/**'
           - '.github/labeler.yml'
 
 repository:

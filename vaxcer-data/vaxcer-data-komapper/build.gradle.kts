@@ -11,4 +11,7 @@ dependencies {
     api(libs.komapper.annotation)
     runtimeOnly(libs.komapper.tx.r2dbc)
     runtimeOnly(libs.komapper.slf4j)
+
+    testImplementation(libs.r2dbc.h2)
+    testImplementation(libs.komapper.dialect.h2.r2dbc)
 }

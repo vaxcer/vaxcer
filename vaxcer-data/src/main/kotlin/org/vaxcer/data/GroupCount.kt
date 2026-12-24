@@ -1,9 +1,11 @@
 package org.vaxcer.data
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
 import kotlin.reflect.KProperty1
 
 /** The mapped group value and the number of rows in that group. */
+@Serializable
 public data class GroupCount<V>(val value: V, val count: Long)
 
 /** Groups matching rows by a scalar property. SQL NULL forms a group of its own. */

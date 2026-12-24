@@ -1,8 +1,5 @@
 package org.vaxcer.openapi
 
-import com.fasterxml.jackson.annotation.JsonSubTypes
-import com.fasterxml.jackson.annotation.JsonTypeInfo
-import com.fasterxml.jackson.annotation.JsonTypeName
 import org.vaxcer.web.annotation.Consumes
 import org.vaxcer.web.annotation.Produces
 import org.vaxcer.web.annotation.RequestBody
@@ -14,7 +11,6 @@ import org.vaxcer.web.http.HttpMethod.POST
 import org.vaxcer.web.http.HttpMethod.PUT
 import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.ResponseEntity
-import org.vaxcer.web.json.defaultJsonMapper
 import org.vaxcer.web.routing.Router
 import org.vaxcer.web.template.View
 import jakarta.validation.constraints.Max
@@ -22,6 +18,13 @@ import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonClassDiscriminator
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
 import kotlin.test.assertContains
@@ -40,12 +43,20 @@ class OpenApiDocumentationTest {
     )
     data class Problem(val message: String)
 
-    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
-    @JsonSubTypes(JsonSubTypes.Type(Failure::class, name = "failed"))
-    sealed interface Result
-    @JsonTypeName("ready")
-    data class Success(val id: String) : Result
-    data class Failure(val id: String) : Result
+    @OptIn(ExperimentalSerializationApi::class)
+    @Serializable
+    @JsonClassDiscriminator("kind")
+    sealed interface Result {
+        val id: String
+    }
+
+    @Serializable
+    @SerialName("ready")
+    data class Success(@SerialName("result_id") override val id: String) : Result
+
+    @Serializable
+    @SerialName("failed")
+    data class Failure(@SerialName("result_id") override val id: String) : Result
 
     data class Search(
         @field:Size(min = 1, max = 3) val terms: List<String>,
@@ -69,6 +80,11 @@ class OpenApiDocumentationTest {
     }
 
     class ResponseController {
+        @ApiResponse(status = 200, content = [
+            ApiContent("application/json", examples = [ApiExample("stock", """{"stock":invalid,"stock":3}""")]),
+        ])
+        fun invalidExample(): Product = error("unused")
+
         @ApiResponse(status = 200, description = "Product list", headers = [ApiHeader("ETag")], inferReturnType = true)
         fun list(): List<Product> = error("unused")
 
@@ -274,6 +290,14 @@ class OpenApiDocumentationTest {
     }
 
     @Test
+    fun `an invalid example value cannot be hidden by a later key`() {
+        val router = Router()
+        router.documentedRoute(ResponseController::class, GET, "/stock", ResponseController()::invalidExample)
+        val error = assertFailsWith<IllegalArgumentException> { OpenApiGenerator().generate(router.routes) }
+        assertContains(error.message.orEmpty(), "Invalid JSON in OpenAPI example 'stock' for response 200 (application/json)")
+    }
+
+    @Test
     fun `request and response media can reference schemas supplied by a document customizer`() {
         val router = Router()
         router.documentedRoute(SettingsController::class, POST, "/settings", SettingsController()::update)
@@ -327,22 +351,24 @@ class OpenApiDocumentationTest {
     }
 
     @Test
-    fun `discriminator branches distinguish otherwise identical sealed variants by their Jackson type IDs`() {
+    fun `discriminator branches distinguish otherwise identical sealed variants by their serial names`() {
         val generator = OpenApiGenerator()
         val router = Router()
         router.documentedRoute(ProductController::class, POST, "/search", ProductController()::search)
         val doc = generator.generate(router.routes)
         val base = doc.at("components", "schemas", "Result") as Map<*, *>
+        assertNull(base["required"])
+        assertEquals(emptyMap<String, Any>(), base["properties"])
         assertEquals(mapOf("propertyName" to "kind", "mapping" to mapOf(
             "ready" to "#/components/schemas/Success", "failed" to "#/components/schemas/Failure")),
             base["discriminator"])
-        val mapper = defaultJsonMapper()
         val alternatives = base["oneOf"] as List<*>
         for (variant in listOf(Success("1"), Failure("2"))) {
-            val json = mapper.writerFor(Result::class.java).writeValueAsString(variant)
-            val id = mapper.readTree(json).get("kind").asString()
-            assertEquals(variant, mapper.readValue(json, Result::class.java))
-            val ref = "#/components/schemas/${variant::class.simpleName}"
+            val json = Json.encodeToJsonElement(Result.serializer(), variant)
+            val id = json.jsonObject.getValue("kind").jsonPrimitive.content
+            val name = requireNotNull(variant::class.simpleName)
+            val ref = "#/components/schemas/$name"
+            assertEquals((json.jsonObject.keys - "kind").toList(), doc.at("components", "schemas", name, "required"))
             val schema = alternatives.map { it as Map<*, *> }.single { it["\$ref"] == ref }
             assertEquals(listOf("kind"), schema["required"])
             assertEquals(mapOf("kind" to mapOf("enum" to listOf(id))), schema["properties"])

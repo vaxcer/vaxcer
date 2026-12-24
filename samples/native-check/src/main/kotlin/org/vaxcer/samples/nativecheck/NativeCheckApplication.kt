@@ -1,5 +1,7 @@
 package org.vaxcer.samples.nativecheck
 
+import kotlinx.coroutines.delay
+import kotlinx.serialization.Serializable
 import org.vaxcer.core.Service
 import org.vaxcer.openapi.ApiOperation
 import org.vaxcer.openapi.ApiResponse
@@ -15,7 +17,6 @@ import org.vaxcer.web.http.FilePart
 import org.vaxcer.web.routing.RouteContributor
 import org.vaxcer.web.routing.RoutesBuilder
 import org.vaxcer.web.websocket.WebSocketMessage
-import kotlinx.coroutines.delay
 import java.nio.file.Files
 import java.security.MessageDigest
 
@@ -25,12 +26,14 @@ fun main() {
     runVaxcer<NativeCheckApplication>().awaitTermination()
 }
 
+@Serializable
 @Schema(description = "A product")
 data class Product(
     @param:Schema(description = "Stock keeping unit", example = "SKU-1") val sku: String,
     @param:Schema(example = "3") val stock: Int,
 )
 
+@Serializable
 data class Problem(val message: String)
 
 /** Endpoints that exercise reflection, resources, and server features in a native image. */

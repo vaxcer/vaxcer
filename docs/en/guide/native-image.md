@@ -9,6 +9,7 @@ In the [getting-started application](./getting-started), add [KSP](./ksp) and th
 ```kotlin
 plugins {
     kotlin("jvm") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0"
     id("com.google.devtools.ksp") version "2.3.15"
     id("org.graalvm.buildtools.native") version "1.1.20"
 }
@@ -58,7 +59,7 @@ With a PLAINTEXT broker, `vaxcer-data-kafka` was verified in a native image for 
 CI builds `samples/native-check` in a GraalVM 25 container, then sends HTTP requests to the native executable to check these features.
 
 - **Documentation and serialization** — OpenAPI document generation and annotations, and serialization of Kotlin collections, `Pair`, and `Triple`.
-- **Request and response bodies** — XML, YAML, CBOR, and Smile [requests and responses](./formats), CSV responses, file and ZIP downloads, and HTML rendered from a `View`.
+- **Request and response bodies** — JSON and CBOR [requests and responses](./formats), CSV responses, file and ZIP downloads, and HTML rendered from a `View`.
 - **Server behavior** — h2c HTTP/2 and its concurrent stream setting, multipart temporary files, streaming body read timeouts, static file `ETag`, `Range`, and precompressed files, WebSocket permessage-deflate, and graceful shutdown.
 
 To run the same checks locally, run these commands from the repository root.
@@ -75,9 +76,10 @@ KSP includes the following types in the application metadata.
 - Components, controllers, `@ConfigurationProperties` classes, and `@Vaxel` return types
 - Parameter and return types of handlers and `@HttpClient` methods, types reached recursively through their properties, and subclasses of sealed classes
 - Classes named in annotation arguments of handlers, such as `Problem` in `@ApiResponse(type = Problem::class)`
+- Companion objects of the `@Serializable` classes that KSP finds in these declarations
 - Proxies for `@HttpClient` interfaces
 
-vaxcer-web registers the Kotlin standard types that Jackson reads by reflection: `Pair`, `Triple`, unsigned integers, ranges, `IndexedValue`, `Regex`, `Uuid`, `kotlin.time.Instant`, and internal collection classes of the standard library. The image includes only the types that the application uses.
+For classes that the default [JSON codec](./json) reads or writes, apply the serialization plugin and add `@Serializable` to generate serializers.
 
 Register metadata for types you access through reflection if they do not appear in function declarations. Examples include objects sent inside a `Map<String, Any>` and classes loaded through `Class.forName`. Libraries that use reflection internally also need metadata.
 

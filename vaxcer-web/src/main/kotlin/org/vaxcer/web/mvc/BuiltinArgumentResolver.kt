@@ -29,7 +29,6 @@ import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.map
 import java.math.BigInteger
 import kotlin.reflect.KClass
-import kotlin.reflect.jvm.javaType
 
 /**
  * Built-in parameter binding rules.
@@ -231,12 +230,11 @@ internal class BuiltinArgumentResolver(
             String::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "request body") else it.bodyAsText() }
             ByteArray::class -> return ArgumentBinder { if (it.body.isEmpty()) missing(parameter, "request body") else it.body }
         }
-        val javaType = parameter.type.javaType
         return ArgumentBinder { request ->
             if (request.body.isEmpty()) return@ArgumentBinder missing(parameter, "request body")
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && !JsonCodec.isJson(contentType)) unsupported(contentType)
-            codec.read(request.body, javaType)
+            codec.read(request.body, parameter.type)
                 ?: if (parameter.isNullable) null else throw BindingException("Request body is required")
         }
     }
@@ -261,7 +259,6 @@ internal class BuiltinArgumentResolver(
         if (elementClass == ByteArray::class) return ArgumentBinder { streamOf(it) }
         if (elementClass == String::class) return ArgumentBinder { request -> lines(streamOf(request)).map { it.toString(Charsets.UTF_8) } }
 
-        val javaType = element.javaType
         return ArgumentBinder { request ->
             val contentType = request.headers[HttpHeaders.CONTENT_TYPE]
             if (contentType != null && !isNdjson(contentType)) {
@@ -271,10 +268,10 @@ internal class BuiltinArgumentResolver(
             lines(streamOf(request)).map { bytes ->
                 line++
                 try {
-                    codec.read(bytes, javaType)
+                    codec.read(bytes, element)
                 } catch (e: BindingException) {
                     throw BindingException("Request body line $line: ${e.message}", e)
-                } ?: throw BindingException("Null JSON value on request body line $line")
+                } ?: if (element.isMarkedNullable) null else throw BindingException("Null JSON value on request body line $line")
             }
         }
     }

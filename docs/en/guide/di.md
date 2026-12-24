@@ -99,8 +99,8 @@ Register a Vaxel of one of these types to replace the framework default.
 
 | Type | Default |
 |---|---|
-| `JsonMapper` | Jackson 3 mapper with the Kotlin module |
-| `JsonCodec` | `JacksonJsonCodec` |
+| `Json` | [`defaultJson()`](./json#json-mapper) |
+| `JsonCodec` | [`KotlinxJsonCodec`](./json#custom-codec) |
 | `ErrorHandler` | `DefaultErrorHandler` |
 | `EventPublisher` | [In-process event dispatch](#application-events) |
 | `WebClient` | Client configured from `vaxcer.http.client.*` |
@@ -143,10 +143,53 @@ Declare a regular or `suspend` method with one event parameter. A listener recei
 
 - Publish after the container finishes initialization and before shutdown. Do not publish inside `@PostConstruct`.
 - If you register the same instance under several names, each listener on that instance runs once per matching event.
-- `publish` runs one listener at a time in the caller's coroutine. `Ordered` takes precedence over `@Order`. Lower order values run first. Ties follow Vaxel creation order. Methods on the same Vaxel run in order of function name, then event class name.
+- `publish` runs one listener at a time in the caller's coroutine. Lower order values run first. A listener's order value comes from `@Order` on the method. Without it, the value comes from the class: `Ordered` if the class implements it, otherwise the class's `@Order`. Listeners with equal values run in Vaxel creation order. On the same Vaxel, they run in order of function name, then event class name. On a method, `@Order` applies only to event listeners. On other methods, it has no effect, and [KSP](./ksp) reports a compile-time warning.
 - If no listener matches, `publish` returns immediately. A listener failure or coroutine cancellation stops dispatch and propagates to the caller.
 
-A failure cannot recall a sent email. Dispatch does not wait for a transaction commit or retry after shutdown. To store events with business data and publish after commit, use the [Kafka outbox](./kafka-outbox).
+These listeners do not wait for a transaction commit, and a sent email cannot be recalled. To react only to committed data, see [Run listeners after the commit](#after-commit).
+
+### Run listeners after the commit {#after-commit}
+
+Some listeners must react only to committed data, such as a mail that must not be sent if the transaction rolls back. Set `phase = EventPhase.AFTER_COMMIT` on those listeners. The publishing code does not change.
+
+```kotlin
+import org.vaxcer.core.EventPhase
+
+@Component
+class WelcomeListener(private val mail: MailService) {
+    @EventListener(phase = EventPhase.AFTER_COMMIT)
+    suspend fun welcome(event: UserCreated) {
+        mail.sendWelcomeEmail(event.userId)
+    }
+}
+```
+
+- When `publish` runs inside a transaction, it records `AFTER_COMMIT` listeners instead of running them. After a successful commit, the recorded listeners run. On rollback, they are discarded. `IMMEDIATE` listeners, the default, still run at once.
+- Listeners run in publish order. Listeners of the same event follow the listener order above.
+- The code that opened the transaction waits for the listeners after the commit. Listeners run on the caller's dispatcher, but they get neither the caller's `Job` nor its transaction. To write data in a listener, open a new transaction.
+- If a listener fails, the remaining listeners still run. The failure is logged at `ERROR` with the event type and the listener name, and it does not reach the caller, because the data is already committed. A `withTimeout` that expires inside a listener also counts as that listener's failure.
+- If the caller is cancelled after the commit, for example because the client disconnected, the listeners still run to completion.
+- When an event is published outside a transaction, `AFTER_COMMIT` listeners are skipped. The first skip of each listener is logged at `WARN`, and later skips at `DEBUG`.
+- At shutdown, running listeners get up to `vaxcer.events.after-commit.shutdown-timeout` (default `10s`) to finish. The remaining listeners are then cancelled.
+
+Events are not stored, so delivery is at most once. If delivery must survive a process exit, use the [Kafka outbox](./kafka-outbox), which stores events with the business data.
+
+`db.transactional`, `ExposedAdapter.transaction`, `KomapperAdapter.transaction`, and MongoDB's `transactional` record events. For how each one behaves, see [After-commit event listeners](/en/reference/data-access#after-commit-listeners), [After-commit listeners in adapter transactions](/en/reference/data-access#orm-after-commit), and [MongoDB transactions](./data/mongodb). APIs that only bind a transaction someone else started, such as `db.withTransactionConnection`, record no events.
+
+`AFTER_COMMIT` listeners are recorded only when the code that manages the transaction puts `PendingEvents` in the coroutine context. If you manage a transaction yourself, follow this order.
+
+```kotlin
+// Create it before the transaction library adds its own context elements.
+val events = PendingEvents(currentCoroutineContext())
+withContext(events) { block() }
+connection.commit()
+// Start right after the commit, before releasing the connection.
+val listeners = events.start()
+connection.close()
+listeners.join()
+```
+
+Listeners run with the coroutine context from when the outermost `PendingEvents` was created, without its `Job` and `TransactionElement` elements. As a result, they never join the committed transaction or an outer one. Mark a context element that binds an already started transaction with `TransactionElement`.
 
 ## Register Vaxels in code
 

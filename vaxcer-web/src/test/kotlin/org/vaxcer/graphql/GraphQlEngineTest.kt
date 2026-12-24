@@ -10,8 +10,7 @@ import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.HttpStatus
-import org.vaxcer.web.json.JacksonJsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
@@ -30,7 +29,7 @@ import kotlin.test.assertTrue
 class GraphQlEngineTest {
     @Test
     fun `legacy JSON is used only for successful GraphQL responses`() = runTest {
-        val http = GraphQlHttp(engine { "hello" }, JacksonJsonCodec(defaultJsonMapper()))
+        val http = GraphQlHttp(engine { "hello" }, KotlinxJsonCodec())
         suspend fun query(field: String): HttpResponse = http.handle(object : HttpRequest by request {
             override val method = HttpMethod.GET
             override val headers = HttpHeaders.of("Accept" to LEGACY_JSON)
@@ -170,7 +169,7 @@ class GraphQlEngineTest {
         )
     }
 
-    private val errors = DefaultErrorHandler(JacksonJsonCodec(defaultJsonMapper()))
+    private val errors = DefaultErrorHandler(KotlinxJsonCodec())
     private val request = object : HttpRequest {
         override val method = HttpMethod.POST
         override val path = "/graphql"

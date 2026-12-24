@@ -5,8 +5,7 @@ import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpStatus
 import org.vaxcer.web.http.ServerSentEvent
-import org.vaxcer.web.json.JacksonJsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.first
@@ -22,7 +21,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 class SseResponseTest {
-    private val codec = JacksonJsonCodec(defaultJsonMapper())
+    private val codec = KotlinxJsonCodec()
 
     private fun response(chunks: Flow<ByteArray>, type: String = "text/event-stream; charset=utf-8") =
         ClientResponse(HttpMethod.GET, URI("https://example.com"), HttpStatus.OK,

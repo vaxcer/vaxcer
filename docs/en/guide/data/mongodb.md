@@ -63,6 +63,8 @@ class OrderStore(private val client: MongoClient, private val database: MongoDat
 
 When the block succeeds, `transactional` commits the transaction and returns the result. If the block fails or is cancelled, it aborts the active transaction and propagates the original failure. If cancellation arrives during commit, a successful commit still returns the block result. The calling coroutine remains cancelled. The helper closes the session after commit finishes. Each call creates a new session and runs the block once. Commit errors propagate to the caller. Pass the driver's `TransactionOptions` as `options` to configure the transaction.
 
+[`AFTER_COMMIT` listeners](../di#after-commit) for events published in the block start right after the commit, before the session closes. `transactional` waits for them after it closes the session. If the block or the commit fails, the listeners do not run. If cancellation arrives during commit, `transactional` returns the block result without waiting, and the listeners keep running. A listener does not join a SQL transaction, even if this transaction runs inside one.
+
 ## Check readiness and pool metrics
 
 The `mongodb` check on `/health/ready` sends a `ping` to the configured database. If the command fails or exceeds the [health check timeout](../health#configuration), the check reports `DOWN`. If you set `vaxcer.health.readiness-include`, add `mongodb` to the list of required checks.

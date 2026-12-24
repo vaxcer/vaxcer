@@ -51,15 +51,15 @@ Vaxcer는 시작할 때 파일을 한 번 읽고 JSON 객체 하나가 들어 �
 | `@RequestBody` | 객체는 JSON, 문자열은 텍스트, 바이트 배열은 바이너리로 표시합니다. 객체를 담은 `Flow<T>`는 NDJSON으로 표시합니다. [`@Consumes`](./formats#request-body)가 있으면 지정한 각 형식에 요청 본문 스키마를 표시합니다. |
 | `@FormField` | 파일이 있으면 `multipart/form-data`, 없으면 `application/x-www-form-urlencoded` 스키마 |
 | 반환 타입 | `ResponseEntity<T>`, `Flow<T>` 등에서 `T`로 응답 스키마를 추론합니다. 상태 코드는 `@ResponseStatus`를 따릅니다. HEAD와 1xx, 204, 205, 304 응답에는 본문을 추론하지 않습니다. |
-| 데이터 클래스 | `components.schemas`. Jackson의 `@JsonProperty`, `@JsonIgnore`, nullable, enum, 제네릭 타입 인자를 반영합니다. |
+| 데이터 클래스 | `components.schemas`에 `@SerialName`, `@Transient`, `null` 허용 여부, 열거형, 제네릭 타입 인자를 반영합니다. |
 
 쿼리·헤더에서 `List`나 `Set`을 받는 파라미터와 컬렉션 폼 필드는 기본적으로 선택 항목입니다. 예를 들어 `@RequestParam tags: List<String>`은 생략하면 빈 목록을 받습니다. 이 파라미터에 기본 검증 그룹의 `@Size(min = 1)`을 붙이면 문서에서 필수로 표시합니다. `List<String>?`처럼 생략하면 `null`을 받는 쿼리 파라미터에는 `@Size`만으로 필수 표시가 붙지 않습니다.
 
-Jackson의 `ObjectNode`는 임의의 키를 가진 JSON 객체로, `ArrayNode`는 배열로 표시합니다. 스칼라 노드는 Jackson이 쓰는 JSON 형식을 따릅니다. 예를 들어 `BinaryNode`는 Base64 문자열입니다. `JsonNode`는 객체, 배열, 스칼라를 모두 허용합니다.
+[JSON 트리](./json#json-nodes)의 `JsonObject`는 임의의 키를 가진 객체로, `JsonArray`는 배열로 표시합니다. `JsonPrimitive`는 문자열, 숫자, 불리언, `null`을 허용하고 `JsonElement`는 모든 JSON 값을 허용합니다.
 
-DTO가 `@JsonSetter`를 붙인 메서드나 필드로 값을 받으면 스키마에 Jackson의 입력 이름이 들어갑니다. 입력으로만 쓰는 필드에는 `writeOnly: true`가 붙습니다. 예를 들어 `AvatarPatch`의 `avatarUrl`은 생략할 수 있고 명시적인 `null`도 받습니다. [PATCH 요청 예제](./json#patch-fields)
+`@Serializable`을 붙인 DTO에서는 직렬화기로 필수 필드를 확인합니다. 기본 JSON 설정에서는 `null`을 허용해도 기본값이 없는 필드는 필수입니다. 생략해도 되는 필드라면 `= null`을 추가하세요. `@Required`를 붙인 프로퍼티는 기본값이 있어도 필수입니다. JSON 객체 안의 `ByteArray` 프로퍼티는 정수 배열로 표시합니다.
 
-생성기는 DTO 프로퍼티와 핸들러 파라미터에 붙인 Jakarta Validation 기본 그룹의 제약을 읽습니다. 숫자 범위와 부호, 문자열·배열·맵의 `@Size`, 플래그가 없고 Java와 JSON Schema에서 같은 의미로 쓰이는 단순 `@Pattern`을 반영합니다. Jackson이 프로퍼티에 타입 이름을 넣는 sealed 타입에서는 하위 타입 이름을 확인할 수 있을 때 `oneOf`와 `discriminator`를 생성합니다. 다른 검증 그룹이나 직렬화 규칙, 스키마 키워드는 Kotlin으로 문서에 추가하세요.
+생성기는 DTO 프로퍼티와 핸들러 파라미터에 붙인 Jakarta Validation 기본 그룹의 제약을 읽습니다. 숫자 범위와 부호, 문자열·배열·맵의 `@Size`, 플래그가 없고 Java와 JSON Schema에서 같은 의미로 쓰이는 단순 `@Pattern`을 반영합니다. `@Serializable`을 붙인 sealed 타입의 경우, 타입 식별자 프로퍼티와 하위 타입 이름을 확인할 수 있으면 `oneOf`와 `discriminator`를 생성합니다. 다른 검증 그룹이나 직렬화 규칙, 스키마 키워드는 Kotlin으로 문서에 추가하세요.
 
 두 3.2 버전 모두 `itemSchema`로 NDJSON 요청·응답의 각 항목과 SSE 응답의 각 이벤트 형식을 나타냅니다. `HttpMethod.QUERY`로 등록한 라우트는 `query`에, `CONNECT` 라우트는 `additionalOperations.CONNECT`에 들어갑니다.
 

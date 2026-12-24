@@ -13,12 +13,13 @@ classgraph = "6.0.3"
 tomlj = "2.2.0"
 r2dbc-spi = "1.0.0.RELEASE"
 r2dbc-pool = "1.0.2.RELEASE"
+r2dbc-h2 = "1.1.0.RELEASE"
 exposed = "1.6.1"
 flyway = "13.14.0"
 komapper = "7.0.0"
 lettuce = "7.9.0.RELEASE"
 mongodb = "5.17.0"
-jackson = "3.3.0"
+serialization = "1.13.0"
 graphql-java = "26.2"
 jakarta-el = "6.0.1"
 jakarta-validation = "3.1.1"
@@ -55,6 +56,7 @@ komapper-r2dbc = { module = "org.komapper:komapper-r2dbc", version.ref = "komapp
 komapper-annotation = { module = "org.komapper:komapper-annotation", version.ref = "komapper" }
 komapper-tx-r2dbc = { module = "org.komapper:komapper-tx-r2dbc", version.ref = "komapper" }
 komapper-slf4j = { module = "org.komapper:komapper-slf4j", version.ref = "komapper" }
+komapper-dialect-h2-r2dbc = { module = "org.komapper:komapper-dialect-h2-r2dbc", version.ref = "komapper" }
 kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
 rabbitmq-client = { module = "com.rabbitmq:amqp-client", version.ref = "rabbitmq" }
 nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
@@ -74,20 +76,14 @@ ksp-gradle-plugin = { module = "com.google.devtools.ksp:symbol-processing-gradle
 kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version.ref = "kotlin" }
 r2dbc-spi = { module = "io.r2dbc:r2dbc-spi", version.ref = "r2dbc-spi" }
 r2dbc-pool = { module = "io.r2dbc:r2dbc-pool", version.ref = "r2dbc-pool" }
+r2dbc-h2 = { module = "io.r2dbc:r2dbc-h2", version.ref = "r2dbc-h2" }
 lettuce-core = { module = "io.lettuce:lettuce-core", version.ref = "lettuce" }
 mongodb-kotlin-coroutine = { module = "org.mongodb:mongodb-driver-kotlin-coroutine", version.ref = "mongodb" }
 coroutines-reactive = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-reactive", version.ref = "coroutines" }
 tomlj = { module = "org.tomlj:tomlj", version.ref = "tomlj" }
 classgraph = { module = "io.github.classgraph:classgraph", version.ref = "classgraph" }
-jackson-bom = { module = "tools.jackson:jackson-bom", version.ref = "jackson" }
-jackson-core = { module = "tools.jackson.core:jackson-core" }
-jackson-databind = { module = "tools.jackson.core:jackson-databind" }
-jackson-dataformat-cbor = { module = "tools.jackson.dataformat:jackson-dataformat-cbor" }
-jackson-dataformat-csv = { module = "tools.jackson.dataformat:jackson-dataformat-csv" }
-jackson-dataformat-smile = { module = "tools.jackson.dataformat:jackson-dataformat-smile" }
-jackson-dataformat-xml = { module = "tools.jackson.dataformat:jackson-dataformat-xml" }
-jackson-dataformat-yaml = { module = "tools.jackson.dataformat:jackson-dataformat-yaml" }
-jackson-module-kotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+kotlinx-serialization-cbor = { module = "org.jetbrains.kotlinx:kotlinx-serialization-cbor", version.ref = "serialization" }
 graphql-java = { module = "com.graphql-java:graphql-java", version.ref = "graphql-java" }
 hibernate-validator = { module = "org.hibernate.validator:hibernate-validator", version.ref = "hibernate-validator" }
 jakarta-el-api = { module = "jakarta.el:jakarta.el-api", version.ref = "jakarta-el" }
@@ -111,7 +107,7 @@ logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "lo
 ktor-bom = { module = "io.ktor:ktor-bom", version.ref = "ktor" }
 ktor-server-netty = { module = "io.ktor:ktor-server-netty" }
 ktor-server-content-negotiation = { module = "io.ktor:ktor-server-content-negotiation" }
-ktor-serialization-jackson = { module = "io.ktor:ktor-serialization-jackson" }
+ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json" }
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
 spring-boot-starter-webflux = { module = "org.springframework.boot:spring-boot-starter-webflux" }
 coroutines-reactor = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-reactor", version.ref = "coroutines" }
@@ -121,4 +117,5 @@ junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 
 [plugins]
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 graalvm-native = { id = "org.graalvm.buildtools.native", version.ref = "graalvm-buildtools" }

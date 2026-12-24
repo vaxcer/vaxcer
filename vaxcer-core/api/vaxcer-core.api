@@ -66,6 +66,15 @@ public abstract interface class org/vaxcer/core/ConnectionPoolObserver$Pool {
 }
 
 public abstract interface annotation class org/vaxcer/core/EventListener : java/lang/annotation/Annotation {
+	public abstract fun phase ()Lorg/vaxcer/core/EventPhase;
+}
+
+public final class org/vaxcer/core/EventPhase : java/lang/Enum {
+	public static final field AFTER_COMMIT Lorg/vaxcer/core/EventPhase;
+	public static final field IMMEDIATE Lorg/vaxcer/core/EventPhase;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vaxcer/core/EventPhase;
+	public static fun values ()[Lorg/vaxcer/core/EventPhase;
 }
 
 public abstract interface class org/vaxcer/core/EventPublisher {
@@ -103,6 +112,19 @@ public final class org/vaxcer/core/Ordered$Companion {
 	public final fun orderOf (Ljava/lang/Object;)I
 }
 
+public final class org/vaxcer/core/PendingEvents : kotlin/coroutines/AbstractCoroutineContextElement {
+	public static final field Key Lorg/vaxcer/core/PendingEvents$Key;
+	public fun <init> (Lkotlin/coroutines/CoroutineContext;)V
+	public final fun discard (I)V
+	public static synthetic fun discard$default (Lorg/vaxcer/core/PendingEvents;IILjava/lang/Object;)V
+	public final fun mark ()I
+	public final fun moveTo (Lorg/vaxcer/core/PendingEvents;)V
+	public final fun start ()Lkotlinx/coroutines/Job;
+}
+
+public final class org/vaxcer/core/PendingEvents$Key : kotlin/coroutines/CoroutineContext$Key {
+}
+
 public abstract interface annotation class org/vaxcer/core/PostConstruct : java/lang/annotation/Annotation {
 }
 
@@ -126,6 +148,16 @@ public abstract interface annotation class org/vaxcer/core/Repository : java/lan
 
 public abstract interface annotation class org/vaxcer/core/Service : java/lang/annotation/Annotation {
 	public abstract fun name ()Ljava/lang/String;
+}
+
+public abstract interface class org/vaxcer/core/TransactionElement : kotlin/coroutines/CoroutineContext$Element {
+}
+
+public final class org/vaxcer/core/TransactionElement$DefaultImpls {
+	public static fun fold (Lorg/vaxcer/core/TransactionElement;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;
+	public static fun get (Lorg/vaxcer/core/TransactionElement;Lkotlin/coroutines/CoroutineContext$Key;)Lkotlin/coroutines/CoroutineContext$Element;
+	public static fun minusKey (Lorg/vaxcer/core/TransactionElement;Lkotlin/coroutines/CoroutineContext$Key;)Lkotlin/coroutines/CoroutineContext;
+	public static fun plus (Lorg/vaxcer/core/TransactionElement;Lkotlin/coroutines/CoroutineContext;)Lkotlin/coroutines/CoroutineContext;
 }
 
 public abstract interface annotation class org/vaxcer/core/Value : java/lang/annotation/Annotation {
@@ -159,10 +191,13 @@ public final class org/vaxcer/core/container/GeneratedComponent {
 }
 
 public final class org/vaxcer/core/container/GeneratedEventListener {
-	public fun <init> (Ljava/lang/String;Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function3;)V
+	public fun <init> (Ljava/lang/String;Lkotlin/reflect/KClass;Ljava/lang/Integer;Lorg/vaxcer/core/EventPhase;Lkotlin/jvm/functions/Function3;)V
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/reflect/KClass;Ljava/lang/Integer;Lorg/vaxcer/core/EventPhase;Lkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getEventType ()Lkotlin/reflect/KClass;
 	public final fun getInvoke ()Lkotlin/jvm/functions/Function3;
 	public final fun getName ()Ljava/lang/String;
+	public final fun getOrder ()Ljava/lang/Integer;
+	public final fun getPhase ()Lorg/vaxcer/core/EventPhase;
 }
 
 public final class org/vaxcer/core/container/GeneratedVaxelContext {
@@ -217,6 +252,7 @@ public final class org/vaxcer/core/container/VaxelContainer : java/lang/AutoClos
 	public fun <init> ()V
 	public fun <init> (Lorg/vaxcer/core/env/Environment;)V
 	public synthetic fun <init> (Lorg/vaxcer/core/env/Environment;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun awaitAfterCommitListeners ()V
 	public fun close ()V
 	public final fun findInterfaces (Lkotlin/reflect/KClass;[Ljava/lang/String;)Ljava/util/List;
 	public final fun get (Lkotlin/reflect/KClass;Ljava/lang/String;)Ljava/lang/Object;
@@ -373,6 +409,10 @@ public final class org/vaxcer/core/health/HealthStatus : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lorg/vaxcer/core/health/HealthStatus;
 	public static fun values ()[Lorg/vaxcer/core/health/HealthStatus;
+}
+
+public final class org/vaxcer/core/json/DefaultJsonKt {
+	public static final fun defaultJson ()Lkotlinx/serialization/json/Json;
 }
 
 public final class org/vaxcer/core/pagination/PageRequest {

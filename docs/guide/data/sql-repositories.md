@@ -58,6 +58,8 @@ KSP는 데이터베이스에 연결하지 않습니다. 데이터베이스 문�
 
 컨트롤러에서 저장소의 `Flow`를 그대로 반환하면 전체 목록을 만들지 않고 [응답을 전송](../streaming)합니다. `findByUserId`를 호출할 때는 쿼리를 실행하지 않습니다. 같은 `Flow`라도 수집할 때마다 쿼리를 새로 실행합니다.
 
+각 `Order`를 JSON으로 보내려면 [직렬화 플러그인](../json)을 적용하세요.
+
 ```kotlin
 package com.example
 
@@ -70,7 +72,9 @@ import org.vaxcer.web.annotation.PathVariable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class Order(val id: Long, val amount: Int)
 
 @Repository

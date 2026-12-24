@@ -53,7 +53,10 @@ class UserApiTest(private val client: TestClient, private val users: UserReposit
 | Send a request | `get`, `delete`, `head`, `post(path, body)`, `put`, `patch`, `request(method, path, body)` |
 | Configure a request | `{ header(name, value); query(name, value); bearer(token); cookie(name, value); rawBody = "..."; body(bytes, contentType); form(...); multipart { ... }; timeout = ... }` |
 | Check a response | `expectStatus(201)`, `expectHeader(name, value)`, `expectCookie(name, value)`, `expectJson("/a/0/b", value)`, `expectBody(value)` |
-| Read a value | `status`, `body` (string), `bytes` (byte array), `json` (`JsonNode`), `body<T>()`, `header(name)`, `cookies` (names and values from `Set-Cookie`) |
+| Specify a JSON type (`KType`) | `body(value, type)`, `expectJson("/a/0/b", value, type)`, `expectBody(value, type)` |
+| Read a value | `status`, `body` (string), `bytes` (byte array), `json` (`JsonElement`), `body<T>()`, `header(name)`, `cookies` (names and values from `Set-Cookie`) |
+
+The client from `@VaxcerTest` or `startTestApplication` uses your application’s [JSON codec](./json) for request objects and `body<T>()`. When you construct a client yourself, use `TestClient(baseUrl, codec)` or `ControllerTestClient(controller, codec = codec)` to supply your codec. Both default to `KotlinxJsonCodec()`.
 
 Values passed as `body` are sent as JSON. To send another format such as NDJSON, assign a string to `rawBody` as shown in the example.
 
@@ -64,6 +67,17 @@ client.post("/events") {
     header("Content-Type", "application/x-ndjson")
     rawBody = "{\"name\":\"a\"}\n{\"name\":\"b\"}"
 }.expectStatus(200)
+```
+
+For a sealed `@Serializable` interface such as `Pet`, pass the declared type to keep each element’s JSON type discriminator. Both `TestClient` and `ControllerTestClient` support this syntax. To check a nested list, use `expectJson("/pets", pets, petListType)`.
+
+```kotlin
+import kotlin.reflect.typeOf
+
+val pets = listOf(Cat("Ada"))
+val petListType = typeOf<List<Pet>>()
+client.post("/pets") { body(pets, petListType) }
+    .expectBody(pets, petListType)
 ```
 
 ## Forms, files, and cookies

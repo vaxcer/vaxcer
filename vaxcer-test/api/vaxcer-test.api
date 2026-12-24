@@ -1,8 +1,8 @@
 public final class org/vaxcer/test/ControllerTestClient {
-	public fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;Ljakarta/validation/Validator;Lorg/vaxcer/web/routing/ApiVersionConfig;)V
-	public synthetic fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;Ljakarta/validation/Validator;Lorg/vaxcer/web/routing/ApiVersionConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;Lorg/vaxcer/web/routing/ApiVersionConfig;)V
-	public synthetic fun <init> ([Ljava/lang/Object;Ltools/jackson/databind/json/JsonMapper;Lorg/vaxcer/web/routing/ApiVersionConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> ([Ljava/lang/Object;Lorg/vaxcer/web/json/JsonCodec;Ljakarta/validation/Validator;Lorg/vaxcer/web/routing/ApiVersionConfig;)V
+	public synthetic fun <init> ([Ljava/lang/Object;Lorg/vaxcer/web/json/JsonCodec;Ljakarta/validation/Validator;Lorg/vaxcer/web/routing/ApiVersionConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> ([Ljava/lang/Object;Lorg/vaxcer/web/json/JsonCodec;Lorg/vaxcer/web/routing/ApiVersionConfig;)V
+	public synthetic fun <init> ([Ljava/lang/Object;Lorg/vaxcer/web/json/JsonCodec;Lorg/vaxcer/web/routing/ApiVersionConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun exchange (Lorg/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun exchange$default (Lorg/vaxcer/test/ControllerTestClient;Lorg/vaxcer/web/http/HttpMethod;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun get (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -40,13 +40,13 @@ public final class org/vaxcer/test/TestApplicationKt {
 }
 
 public final class org/vaxcer/test/TestClient {
-	public fun <init> (Ljava/lang/String;Ltools/jackson/databind/json/JsonMapper;)V
+	public fun <init> (Ljava/lang/String;Lorg/vaxcer/web/json/JsonCodec;)V
+	public synthetic fun <init> (Ljava/lang/String;Lorg/vaxcer/web/json/JsonCodec;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun delete (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lorg/vaxcer/test/TestResponse;
 	public static synthetic fun delete$default (Lorg/vaxcer/test/TestClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lorg/vaxcer/test/TestResponse;
 	public final fun get (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lorg/vaxcer/test/TestResponse;
 	public static synthetic fun get$default (Lorg/vaxcer/test/TestClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lorg/vaxcer/test/TestResponse;
 	public final fun getBaseUrl ()Ljava/lang/String;
-	public final fun getMapper ()Ltools/jackson/databind/json/JsonMapper;
 	public final fun head (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lorg/vaxcer/test/TestResponse;
 	public static synthetic fun head$default (Lorg/vaxcer/test/TestClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lorg/vaxcer/test/TestResponse;
 	public final fun patch (Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Lorg/vaxcer/test/TestResponse;
@@ -63,6 +63,7 @@ public final class org/vaxcer/test/TestClient {
 
 public final class org/vaxcer/test/TestRequest {
 	public final fun bearer (Ljava/lang/String;)V
+	public final fun body (Ljava/lang/Object;Lkotlin/reflect/KType;)V
 	public final fun body ([BLjava/lang/String;)V
 	public final fun cookie (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun form ([Lkotlin/Pair;)V
@@ -77,15 +78,17 @@ public final class org/vaxcer/test/TestRequest {
 
 public final class org/vaxcer/test/TestResponse {
 	public final fun expectBody (Ljava/lang/Object;)Lorg/vaxcer/test/TestResponse;
+	public final fun expectBody (Ljava/lang/Object;Lkotlin/reflect/KType;)Lorg/vaxcer/test/TestResponse;
 	public final fun expectCookie (Ljava/lang/String;Ljava/lang/String;)Lorg/vaxcer/test/TestResponse;
 	public final fun expectHeader (Ljava/lang/String;Ljava/lang/String;)Lorg/vaxcer/test/TestResponse;
 	public final fun expectJson (Ljava/lang/String;Ljava/lang/Object;)Lorg/vaxcer/test/TestResponse;
+	public final fun expectJson (Ljava/lang/String;Ljava/lang/Object;Lkotlin/reflect/KType;)Lorg/vaxcer/test/TestResponse;
 	public final fun expectStatus (I)Lorg/vaxcer/test/TestResponse;
 	public final fun getBody ()Ljava/lang/String;
 	public final fun getBytes ()[B
+	public final fun getCodec ()Lorg/vaxcer/web/json/JsonCodec;
 	public final fun getCookies ()Ljava/util/Map;
-	public final fun getJson ()Ltools/jackson/databind/JsonNode;
-	public final fun getMapper ()Ltools/jackson/databind/json/JsonMapper;
+	public final fun getJson ()Lkotlinx/serialization/json/JsonElement;
 	public final fun getStatus ()I
 	public final fun header (Ljava/lang/String;)Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;

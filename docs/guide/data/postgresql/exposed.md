@@ -56,6 +56,8 @@ suspend fun recordBookCount(exposed: ExposedAdapter, db: DatabaseClient) {
 
 다른 소유자가 이미 `db.transactional`을 시작한 상태에서 Exposed 트랜잭션을 열면 예외가 발생합니다. `exposed.database`로 Exposed API에 직접 접근할 수도 있습니다. 이 API로 별도 트랜잭션을 열면 vaxcer 쿼리가 자동으로 참여하지 않습니다.
 
+블록에서 발행한 이벤트의 `AFTER_COMMIT` 리스너는 가장 바깥 트랜잭션이 커밋한 뒤 실행합니다. 커밋 도중 취소되면 커밋 결과를 알 수 없습니다. 롤백한 블록의 이벤트를 어떻게 처리하는지는 [어댑터 트랜잭션의 커밋 후 리스너](/reference/data-access#orm-after-commit)를 참고하세요.
+
 기본 설정에서는 트랜잭션을 한 번만 시도합니다. 격리 수준을 바꾸려면 `ExposedAdapter(client) { defaultR2dbcIsolationLevel = IsolationLevel.READ_COMMITTED }`를 앱의 Vaxel로 등록하세요. `IsolationLevel`은 `io.r2dbc.spi` 패키지에 있습니다. [Exposed의 R2DBC 연결](https://www.jetbrains.com/help/exposed/working-with-connectionfactory.html)
 
 <!-- #endregion queries -->

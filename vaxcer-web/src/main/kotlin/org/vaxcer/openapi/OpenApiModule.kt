@@ -10,15 +10,17 @@ import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.json.JsonCodec
+import org.vaxcer.web.json.JsonSyntax
+import org.vaxcer.web.json.KotlinxJsonCodec
 import org.vaxcer.web.routing.ApiVersionConfig
 import org.vaxcer.web.routing.Route
 import org.vaxcer.web.routing.RouteContributor
 import org.vaxcer.web.routing.RoutesBuilder
 import org.slf4j.LoggerFactory
-import tools.jackson.core.JacksonException
-import tools.jackson.core.JsonToken
-import tools.jackson.core.ObjectReadContext
-import tools.jackson.core.json.JsonFactory
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import java.nio.charset.CharacterCodingException
 
 /**
  * Settings under `vaxcer.openapi.*`.
@@ -94,6 +96,7 @@ public class OpenApiModule : VaxcerModule {
                     val annotated = if (configuredRoutes == null) emptySet() else publicAnnotatedRoutes(routes, configuredRoutes)
                     val generator = OpenApiGenerator(specVersion, info.copy(publicRoutes = info.publicRoutes + annotated))
                     generator.apiVersion = apiVersion
+                    if (codec is KotlinxJsonCodec) generator.json = codec.json
                     val result = generator.prepare(routes, customizers, excluded)
                     if (result.omitted.isNotEmpty()) {
                         LoggerFactory.getLogger(OpenApiModule::class.java).warn(
@@ -154,6 +157,11 @@ internal data class SecurityRoutes(val routes: List<SecurityRoute> = emptyList()
 
 internal data class SecurityRoute(val method: HttpMethod, val path: String, val access: String)
 
+internal fun parseOpenApiJson(input: String): JsonElement {
+    JsonSyntax(input, Json.configuration).validate()
+    return Json.parseToJsonElement(input)
+}
+
 internal fun readOpenApiResource(
     source: String,
     loader: ClassLoader = Thread.currentThread().contextClassLoader ?: OpenApiModule::class.java.classLoader,
@@ -164,12 +172,11 @@ internal fun readOpenApiResource(
     val bytes = requireNotNull(loader.getResourceAsStream(path)) { "OpenAPI resource not found: $source" }.use { it.readBytes() }
     val invalidDocument = "OpenAPI resource must contain a single JSON object: $source"
     try {
-        JsonFactory().createParser(ObjectReadContext.empty(), bytes).use { parser ->
-            require(parser.nextToken() == JsonToken.START_OBJECT) { invalidDocument }
-            parser.skipChildren()
-            require(parser.nextToken() == null) { invalidDocument }
-        }
-    } catch (e: JacksonException) {
+        val input = bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
+        require(parseOpenApiJson(input) is JsonObject)
+    } catch (e: CharacterCodingException) {
+        throw IllegalArgumentException(invalidDocument, e)
+    } catch (e: IllegalArgumentException) {
         throw IllegalArgumentException(invalidDocument, e)
     }
     return bytes

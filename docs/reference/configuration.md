@@ -111,6 +111,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.blocking.detection` | `true` | 이벤트 루프 블로킹 감지 |
 | `vaxcer.blocking.warn-threshold` | `200ms` | 이벤트 루프에서 코루틴이 중단 없이 실행될 때 경고를 기록하는 기준 시간 |
 | `vaxcer.di.mode` | `auto` | `auto`: KSP 생성 정의가 있으면 사용. `generated`: 생성 정의만. `reflection`: 생성 코드를 쓰지 않음 |
+| `vaxcer.events.after-commit.shutdown-timeout` | `10s` | 종료할 때 실행 중인 [커밋 후 리스너](../guide/di#after-commit)를 기다리는 최대 시간. 지나면 남은 리스너를 취소. `0s`면 기다리지 않음. 음수는 쓸 수 없음 |
 
 ## 로컬 셸과 진단 명령 {#local-shell}
 

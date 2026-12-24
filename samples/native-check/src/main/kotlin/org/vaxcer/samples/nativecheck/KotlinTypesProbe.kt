@@ -2,6 +2,7 @@
 
 package org.vaxcer.samples.nativecheck
 
+import kotlinx.serialization.Serializable
 import org.vaxcer.web.annotation.GetMapping
 import org.vaxcer.web.annotation.PostMapping
 import org.vaxcer.web.annotation.RequestBody
@@ -11,20 +12,54 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.uuid.Uuid
 
-// Kotlin standard types that Jackson reaches by reflection. verify.py compares each response with the JVM response.
+// verify.py compares the generated serializers' output with the JVM responses.
+@Serializable
 data class DurationBox(val value: Duration)
+
+@Serializable
 data class UIntBox(val value: UInt, val big: ULong)
+
+@Serializable
 data class CharBox(val value: Char)
-data class RangeBox(val value: IntRange)
+
+@Serializable
+data class Bounds<T>(val start: T, val end: T)
+
+@Serializable
+data class RangeBox(val value: Bounds<Int>)
+
+@Serializable
 data class ArraysBox(val ints: IntArray, val strings: Array<String>)
-data class IndexedBox(val value: List<IndexedValue<String>>)
+
+@Serializable
+data class IndexedItem(val index: Int, val value: String)
+
+@Serializable
+data class IndexedBox(val value: List<IndexedItem>)
+
+@Serializable
 data class PairListBox(val value: List<Pair<String, Int>>)
+
+@Serializable
 data class UuidBox(val value: Uuid)
-data class RegexBox(val value: Regex)
+
+@Serializable
+data class RegexBox(val value: String)
+
+@Serializable
 data class NullableBox(val value: Duration?)
-@JvmInline value class Sku(val code: String)
+
+@Serializable
+@JvmInline
+value class Sku(val code: String)
+
+@Serializable
 data class SkuBox(val value: Sku)
-data class MoreRangesBox(val longs: LongRange, val chars: CharRange, val doubles: ClosedFloatingPointRange<Double>)
+
+@Serializable
+data class MoreRangesBox(val longs: Bounds<Long>, val chars: Bounds<Char>, val doubles: Bounds<Double>)
+
+@Serializable
 data class InstantBox(val value: kotlin.time.Instant)
 
 @RestController
@@ -33,12 +68,12 @@ class KotlinTypesProbe {
     @GetMapping("/duration") fun duration() = DurationBox(1500.milliseconds)
     @GetMapping("/uint") fun uint() = UIntBox(7u, 9uL)
     @GetMapping("/char") fun char() = CharBox('x')
-    @GetMapping("/range") fun range() = RangeBox(1..3)
+    @GetMapping("/range") fun range() = RangeBox(Bounds(1, 3))
     @GetMapping("/arrays") fun arrays() = ArraysBox(intArrayOf(1, 2), arrayOf("a"))
-    @GetMapping("/indexed") fun indexed() = IndexedBox(listOf("a", "b").withIndex().toList())
+    @GetMapping("/indexed") fun indexed() = IndexedBox(listOf("a", "b").mapIndexed(::IndexedItem))
     @GetMapping("/pairs") fun pairs() = PairListBox(listOf("a" to 1))
     @GetMapping("/uuid") fun uuid() = UuidBox(Uuid.parse("550e8400-e29b-41d4-a716-446655440000"))
-    @GetMapping("/regex") fun regex() = RegexBox(Regex("a+"))
+    @GetMapping("/regex") fun regex() = RegexBox(Regex("a+").pattern)
     @GetMapping("/nullable") fun nullable() = NullableBox(null)
     @GetMapping("/sku") fun sku() = SkuBox(Sku("S-1"))
     @GetMapping("/reversed") fun reversed(): List<Int> = listOf(1, 2, 3).asReversed()
@@ -47,7 +82,7 @@ class KotlinTypesProbe {
     @GetMapping("/unit") fun unit() {}
     @GetMapping("/as-list") fun asList(): List<Int> = intArrayOf(1, 2).asList()
     @GetMapping("/with-default") fun withDefault(): Map<String, Int> = mapOf("a" to 1).withDefault { 0 }
-    @GetMapping("/more-ranges") fun moreRanges() = MoreRangesBox(1L..2L, 'a'..'b', 1.0..2.0)
+    @GetMapping("/more-ranges") fun moreRanges() = MoreRangesBox(Bounds(1L, 2L), Bounds('a', 'b'), Bounds(1.0, 2.0))
     @GetMapping("/instant") fun instant() = InstantBox(kotlin.time.Instant.fromEpochSeconds(1))
 
     @PostMapping("/duration") fun echoDuration(@RequestBody body: DurationBox) = body

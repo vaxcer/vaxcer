@@ -26,6 +26,8 @@ description: Flow 응답 (JSON 배열, NDJSON, SSE), 요청 본문 스트리밍,
 
 `Accept`를 확인한 응답과 같은 핸들러의 `304 Not Modified` 응답에는 `Vary`에 `Accept`를 추가합니다. `Vary: *`는 그대로 둡니다.
 
+JSON을 스트리밍할 때는 원소 타입을 선언하고 `Order`, `Price` 같은 DTO의 [직렬화기를 생성하세요](./json).
+
 ```kotlin
 @GetMapping("/orders/export")
 fun export(): Flow<Order> = orderRepository.streamAll()      // The Accept header selects the response format.

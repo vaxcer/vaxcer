@@ -9,11 +9,11 @@ import org.vaxcer.web.annotation.resolveMapping
 import org.vaxcer.web.annotation.resolveName
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.ServerSentEvent
+import org.vaxcer.web.json.isConcrete
 import org.vaxcer.web.routing.MappingPaths
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
-import java.lang.reflect.Type
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 import kotlin.reflect.KClass
@@ -22,7 +22,6 @@ import kotlin.reflect.KParameter
 import kotlin.reflect.KType
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.jvm.javaMethod
-import kotlin.reflect.jvm.javaType
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -92,14 +91,25 @@ public object HttpInterfaceClients {
         data class Path(val name: String) : Arg
         data class Query(val name: String) : Arg
         data class Header(val name: String) : Arg
-        data object Body : Arg
+        class Body(val type: KType) : Arg {
+            // A JVM proxy receives the underlying value. The serializer expects the Kotlin wrapper.
+            private val box = (type.classifier as? KClass<*>)?.takeIf { it.isValue }?.java
+                ?.declaredMethods?.single { it.name == "box-impl" }?.apply { isAccessible = true }
+
+            fun boxed(value: Any?): Any? {
+                if (box == null || box.declaringClass.isInstance(value)) return value
+                // A non-null value class can wrap null. Only a nullable parameter can omit the body.
+                if (value == null && type.isMarkedNullable) return null
+                return box.invoke(null, value)
+            }
+        }
     }
 
     private class MethodCall(
         private val method: HttpMethod,
         private val path: String,
         private val args: List<Arg>,
-        private val returnType: Type,
+        private val returnType: KType,
         private val kind: Kind,
     ) {
         enum class Kind { BODY, NULLABLE_BODY, UNIT, RESPONSE, NDJSON, SSE }
@@ -119,7 +129,7 @@ public object HttpInterfaceClients {
                     is Arg.Path -> Unit
                     is Arg.Query -> request.query(arg.name, value)
                     is Arg.Header -> if (value != null) request.header(arg.name, value.toString())
-                    Arg.Body -> if (value != null) request.body(value)
+                    is Arg.Body -> arg.boxed(value)?.let { request.body(it, arg.type) }
                 }
             }
             // A Flow is returned immediately, even when the method is declared suspend.
@@ -129,7 +139,7 @@ public object HttpInterfaceClients {
                 Kind.RESPONSE -> { -> request.exchange() }
                 Kind.UNIT -> { -> request.exchange().requireSuccess(); Unit }
                 Kind.NULLABLE_BODY -> { -> request.retrieveOrNull(returnType) }
-                Kind.BODY -> { -> request.retrieve(returnType, nullable = false) }
+                Kind.BODY -> { -> request.retrieve(returnType) }
             }
             @Suppress("UNCHECKED_CAST")
             return execute.startCoroutineUninterceptedOrReturn(values.last() as Continuation<Any?>)
@@ -149,7 +159,7 @@ public object HttpInterfaceClients {
                     ?: throw IllegalArgumentException("$where: specify exactly one HTTP method in @RequestMapping")
                 val fullPath = MappingPaths.clientPath(prefix, mapping.path)
                 val args = function.parameters.filter { it.kind == KParameter.Kind.VALUE }.map { argument(where, it) }
-                require(args.count { it == Arg.Body } <= 1) { "$where: only one @RequestBody parameter is allowed" }
+                require(args.count { it is Arg.Body } <= 1) { "$where: only one @RequestBody parameter is allowed" }
                 val declared = MappingPaths.clientVariables(fullPath)
                 val bound = args.filterIsInstance<Arg.Path>().map { it.name }.toSet()
                 require(declared == bound) { "$where: variables $declared in path '$fullPath' do not match @PathVariable parameters $bound" }
@@ -162,9 +172,9 @@ public object HttpInterfaceClients {
                     if (element.classifier == ServerSentEvent::class) {
                         val data = element.arguments.single().type!!
                         require(!data.isMarkedNullable) { "$where: SSE requires a non-null data type. Found $returns" }
-                        return MethodCall(method, fullPath, args, data.javaType, Kind.SSE)
+                        return MethodCall(method, fullPath, args, data, Kind.SSE)
                     }
-                    return MethodCall(method, fullPath, args, element.javaType, Kind.NDJSON)
+                    return MethodCall(method, fullPath, args, element, Kind.NDJSON)
                 }
                 val kind = when {
                     classifier == Unit::class -> Kind.UNIT
@@ -172,18 +182,15 @@ public object HttpInterfaceClients {
                     returns.isMarkedNullable -> Kind.NULLABLE_BODY
                     else -> Kind.BODY
                 }
-                return MethodCall(method, fullPath, args, returns.javaType, kind)
+                return MethodCall(method, fullPath, args, returns, kind)
             }
-
-            private fun KType.isConcrete(): Boolean =
-                classifier is KClass<*> && arguments.all { it.type?.isConcrete() == true }
 
             private fun argument(where: String, parameter: KParameter): Arg {
                 val name = parameter.name ?: "arg${parameter.index}"
                 parameter.findAnnotation<PathVariable>()?.let { return Arg.Path(it.name.ifEmpty { name }) }
                 parameter.findAnnotation<RequestParam>()?.let { return Arg.Query(it.name.ifEmpty { name }) }
                 parameter.findAnnotation<RequestHeader>()?.let { return Arg.Header(it.resolveName(name)) }
-                parameter.findAnnotation<RequestBody>()?.let { return Arg.Body }
+                parameter.findAnnotation<RequestBody>()?.let { return Arg.Body(parameter.type) }
                 throw IllegalArgumentException(
                     "$where: annotate parameter '$name' with @PathVariable, @RequestParam, @RequestHeader, or @RequestBody",
                 )

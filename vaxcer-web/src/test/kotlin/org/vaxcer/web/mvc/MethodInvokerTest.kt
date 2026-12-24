@@ -8,6 +8,24 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class MethodInvokerTest {
+    class Counters {
+        fun count(value: UInt = UInt.MAX_VALUE): UInt = value
+
+        suspend fun delayed(value: UInt): UInt {
+            yield()
+            return value
+        }
+    }
+
+    @Test
+    fun `value class parameters and results keep their Kotlin representation`() = runTest {
+        val count = MethodInvoker(Counters(), Counters::count, false)
+        assertEquals(3u, count.invoke(arrayOf(3u)))
+        assertEquals(UInt.MAX_VALUE, count.invoke(arrayOf(ArgumentBinder.Missing)))
+        val delayed = MethodInvoker(Counters(), Counters::delayed, false)
+        assertEquals(4u, delayed.invoke(arrayOf(4u)))
+    }
+
     interface Paged {
         fun page(limit: Int = 10): String
     }

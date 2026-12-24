@@ -406,6 +406,7 @@ public abstract interface class org/vaxcer/web/client/ClientInterceptor {
 
 public final class org/vaxcer/web/client/ClientRequest {
 	public final fun body (Ljava/lang/Object;)Lorg/vaxcer/web/client/ClientRequest;
+	public final fun body (Ljava/lang/Object;Lkotlin/reflect/KType;)Lorg/vaxcer/web/client/ClientRequest;
 	public final fun body ([BLjava/lang/String;)Lorg/vaxcer/web/client/ClientRequest;
 	public final fun exchange (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getMethod ()Lorg/vaxcer/web/http/HttpMethod;
@@ -416,9 +417,13 @@ public final class org/vaxcer/web/client/ClientRequest {
 	public final fun query (Ljava/lang/String;Ljava/lang/Object;)Lorg/vaxcer/web/client/ClientRequest;
 	public final fun retrieve (Ljava/lang/reflect/Type;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun retrieve (Ljava/lang/reflect/Type;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun retrieve (Lkotlin/reflect/KType;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun retrieveNdjson (Ljava/lang/reflect/Type;)Lkotlinx/coroutines/flow/Flow;
+	public final fun retrieveNdjson (Lkotlin/reflect/KType;)Lkotlinx/coroutines/flow/Flow;
 	public final fun retrieveOrNull (Ljava/lang/reflect/Type;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun retrieveOrNull (Lkotlin/reflect/KType;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun retrieveSse (Ljava/lang/reflect/Type;)Lkotlinx/coroutines/flow/Flow;
+	public final fun retrieveSse (Lkotlin/reflect/KType;)Lkotlinx/coroutines/flow/Flow;
 	public final fun textBody (Ljava/lang/String;Ljava/lang/String;)Lorg/vaxcer/web/client/ClientRequest;
 	public static synthetic fun textBody$default (Lorg/vaxcer/web/client/ClientRequest;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lorg/vaxcer/web/client/ClientRequest;
 	public final fun timeout-LRDsOJo (J)Lorg/vaxcer/web/client/ClientRequest;
@@ -428,6 +433,7 @@ public final class org/vaxcer/web/client/ClientRequest {
 public final class org/vaxcer/web/client/ClientResponse {
 	public final fun bodyAs (Ljava/lang/reflect/Type;)Ljava/lang/Object;
 	public final fun bodyAs (Ljava/lang/reflect/Type;Z)Ljava/lang/Object;
+	public final fun bodyAs (Lkotlin/reflect/KType;)Ljava/lang/Object;
 	public final fun bodyAsString ()Ljava/lang/String;
 	public final fun getBody ()[B
 	public final fun getHeaders ()Lorg/vaxcer/web/http/HttpHeaders;
@@ -890,7 +896,6 @@ public final class org/vaxcer/web/http/MediaType {
 	public static final field APPLICATION_NDJSON Ljava/lang/String;
 	public static final field APPLICATION_OCTET_STREAM Ljava/lang/String;
 	public static final field APPLICATION_PDF Ljava/lang/String;
-	public static final field APPLICATION_SMILE Ljava/lang/String;
 	public static final field APPLICATION_XML Ljava/lang/String;
 	public static final field APPLICATION_YAML Ljava/lang/String;
 	public static final field APPLICATION_ZIP Ljava/lang/String;
@@ -968,6 +973,7 @@ public final class org/vaxcer/web/http/SameSite : java/lang/Enum {
 }
 
 public final class org/vaxcer/web/http/ServerSentEvent {
+	public static final field Companion Lorg/vaxcer/web/http/ServerSentEvent$Companion;
 	public fun <init> ()V
 	public synthetic fun <init> (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/time/Duration;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/time/Duration;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -986,6 +992,21 @@ public final class org/vaxcer/web/http/ServerSentEvent {
 	public final fun getRetry-FghU774 ()Lkotlin/time/Duration;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class org/vaxcer/web/http/ServerSentEvent$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public fun <init> (Lkotlinx/serialization/KSerializer;)V
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lorg/vaxcer/web/http/ServerSentEvent;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lorg/vaxcer/web/http/ServerSentEvent;)V
+	public final fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class org/vaxcer/web/http/ServerSentEvent$Companion {
+	public final fun serializer (Lkotlinx/serialization/KSerializer;)Lkotlinx/serialization/KSerializer;
 }
 
 public final class org/vaxcer/web/http/StandardHttpStatus : java/lang/Enum {
@@ -1062,17 +1083,13 @@ public final class org/vaxcer/web/http/ZipWriter {
 	public final fun entry (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class org/vaxcer/web/json/JacksonJsonCodec : org/vaxcer/web/json/JsonCodec {
-	public fun <init> (Ltools/jackson/databind/json/JsonMapper;)V
-	public fun read ([BLjava/lang/reflect/Type;)Ljava/lang/Object;
-	public fun write (Ljava/lang/Object;)[B
-}
-
 public abstract interface class org/vaxcer/web/json/JsonCodec {
 	public static final field CONTENT_TYPE Ljava/lang/String;
 	public static final field Companion Lorg/vaxcer/web/json/JsonCodec$Companion;
 	public abstract fun read ([BLjava/lang/reflect/Type;)Ljava/lang/Object;
+	public fun read ([BLkotlin/reflect/KType;)Ljava/lang/Object;
 	public abstract fun write (Ljava/lang/Object;)[B
+	public fun write (Ljava/lang/Object;Lkotlin/reflect/KType;)[B
 }
 
 public final class org/vaxcer/web/json/JsonCodec$Companion {
@@ -1080,8 +1097,19 @@ public final class org/vaxcer/web/json/JsonCodec$Companion {
 	public final fun isJson (Ljava/lang/String;)Z
 }
 
-public final class org/vaxcer/web/json/JsonCodecKt {
-	public static final fun defaultJsonMapper ()Ltools/jackson/databind/json/JsonMapper;
+public final class org/vaxcer/web/json/JsonCodec$DefaultImpls {
+	public static fun read (Lorg/vaxcer/web/json/JsonCodec;[BLkotlin/reflect/KType;)Ljava/lang/Object;
+	public static fun write (Lorg/vaxcer/web/json/JsonCodec;Ljava/lang/Object;Lkotlin/reflect/KType;)[B
+}
+
+public final class org/vaxcer/web/json/KotlinxJsonCodec : org/vaxcer/web/json/JsonCodec {
+	public fun <init> ()V
+	public fun <init> (Lkotlinx/serialization/json/Json;)V
+	public synthetic fun <init> (Lkotlinx/serialization/json/Json;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun read ([BLjava/lang/reflect/Type;)Ljava/lang/Object;
+	public fun read ([BLkotlin/reflect/KType;)Ljava/lang/Object;
+	public fun write (Ljava/lang/Object;)[B
+	public fun write (Ljava/lang/Object;Lkotlin/reflect/KType;)[B
 }
 
 public abstract interface class org/vaxcer/web/mvc/ArgumentBinder {
@@ -1159,14 +1187,6 @@ public abstract interface class org/vaxcer/web/mvc/HandlerInterceptor {
 
 public final class org/vaxcer/web/mvc/HandlerInterceptor$DefaultImpls {
 	public static fun appliesTo (Lorg/vaxcer/web/mvc/HandlerInterceptor;Lorg/vaxcer/web/mvc/HandlerInfo;)Z
-}
-
-public final class org/vaxcer/web/mvc/JacksonBodyCodec : org/vaxcer/web/mvc/MessageBodyReader, org/vaxcer/web/mvc/MessageBodyWriter {
-	public fun <init> (Ltools/jackson/databind/ObjectMapper;[Ljava/lang/String;)V
-	public fun getMediaTypes ()Ljava/util/List;
-	public fun read ([BLkotlin/reflect/KType;Ljava/lang/String;)Ljava/lang/Object;
-	public fun supports (Lkotlin/reflect/KType;)Z
-	public fun write (Ljava/lang/Object;Lkotlin/reflect/KType;Ljava/lang/String;)[B
 }
 
 public final class org/vaxcer/web/mvc/JakartaParameterValidationKt {

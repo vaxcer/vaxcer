@@ -6,6 +6,8 @@ description: Route annotations, parameter binding, type conversion, return value
 
 Annotate the controller class with `@Controller` and give each handler an HTTP method and path. Controllers are registered as Vaxels, so they can receive services such as `OrderService` through the constructor. To validate the order request with `@Valid`, [add Hibernate Validator](./validation).
 
+For the default [JSON codec](./json), apply the serialization plugin and add `@Serializable` to `CreateOrder` and `Order`.
+
 ```kotlin
 import org.vaxcer.web.annotation.*
 import org.vaxcer.web.http.StandardHttpStatus
@@ -101,7 +103,7 @@ A request without a version asks for `default-version`. If `default-version` is 
 | `@RequestParam q: String` | Query parameter `q`. Declare `List<T>` to receive all values with that name. |
 | `@RequestHeader(header = HttpHeader.AUTHORIZATION) token: String` | The `Authorization` header |
 | `@RequestHeader("X-Tenant") tenant: String` | Header with the specified name |
-| `@RequestBody body: CreateOrder` | Jackson decodes JSON into the DTO. Add `@Valid` to validate its fields. Use [`@Consumes`](./formats#request-body) to accept XML or YAML as well. |
+| `@RequestBody body: CreateOrder` | The default [JSON codec](./json) decodes the body into an `@Serializable` DTO. Add `@Valid` to validate its fields. Use [`@Consumes`](./formats#request-body) for other formats. |
 | `@RequestBody body: String` | The server decodes the body using the `charset` in `Content-Type`, or UTF-8 if omitted. It returns 415 if the charset is invalid or unsupported. |
 | `@RequestBody body: ByteArray` | The raw request bytes. |
 | `@CookieValue session: String` | The `session` cookie. Use `@CookieValue("sid")` to bind a different name. |
@@ -180,7 +182,7 @@ Using `strict = true` with another type fails at handler registration. A request
 | `HttpResponse` | Returned as supplied |
 | `Flow<T>` | [Streaming response](./streaming#responses). Each element is sent as it becomes available. |
 
-Use `@Produces` to respond with XML, CSV, HTML, or another format. [Request and response formats](./formats)
+Use `@Produces` to respond with CSV, HTML, or another format. [Request and response formats](./formats)
 
 The default status is 200. Use `@ResponseStatus(status = StandardHttpStatus.CREATED)` or `@ResponseStatus(201)` to return 201. For a custom status, pass an integer from 100 to 599, as in `@ResponseStatus(499)`.
 
@@ -207,7 +209,7 @@ Create a `ResponseEntity` with `ok(body)`, `created(location, body)`, `noContent
 <span id="json"></span>
 <span id="distinguish-a-missing-patch-field-from-null"></span>
 
-See [JSON requests and responses](./json) to read JSON nodes or configure the mapper. To handle optional PATCH fields, see [Distinguish a missing field from null](./json#patch-fields).
+See [JSON requests and responses](./json) to read a JSON tree or configure the codec. To handle optional PATCH fields, see [Distinguish a missing field from null](./json#patch-fields).
 
 ## Cookies
 

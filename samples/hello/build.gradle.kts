@@ -1,6 +1,7 @@
 plugins {
     id("vaxcer.kotlin-app")
     id("com.google.devtools.ksp")
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.graalvm.native)
 }
 

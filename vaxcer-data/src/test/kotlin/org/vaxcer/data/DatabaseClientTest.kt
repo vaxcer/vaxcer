@@ -12,6 +12,10 @@ import io.r2dbc.spi.Result
 import io.r2dbc.spi.RowMetadata
 import io.r2dbc.spi.Statement
 import io.r2dbc.spi.TransactionDefinition
+import org.vaxcer.core.EventListener
+import org.vaxcer.core.EventPhase
+import org.vaxcer.core.EventPublisher
+import org.vaxcer.core.container.VaxelContainer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -21,10 +25,14 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.reactive.asPublisher
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.sql.SQLException
+import java.util.Collections
 import java.util.function.BiFunction
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -32,6 +40,17 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.seconds
+
+data class Created(val id: Int)
+
+class SignupListener(private val calls: MutableList<String>, private val clients: List<DatabaseClient>) {
+    @EventListener(phase = EventPhase.AFTER_COMMIT)
+    suspend fun created(event: Created) {
+        val bound = clients.any { it.currentTransactionConnection() != null }
+        calls += "listener:${event.id}" + if (bound) " bound" else ""
+    }
+}
 
 class DatabaseClientTest {
     private val connection = mockk<Connection>()
@@ -326,6 +345,121 @@ class DatabaseClientTest {
                 assertSame(connection, client.currentTransactionConnection())
             }
             verify { other wasNot Called }
+        }
+    }
+
+    @Nested
+    @DisplayName("When a transaction publishes after-commit events")
+    inner class AfterCommit {
+        private val completed = emptyFlow<Void>().asPublisher()
+        private val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        private val otherConnection = mockk<Connection>()
+        private val otherFactory = mockk<ConnectionFactory>()
+        private val other = DatabaseClient(mockk<Database> {
+            every { connectionFactory } returns otherFactory
+            every { dialect } returns Dialect.POSTGRESQL
+        })
+        private val container = VaxelContainer().apply {
+            registerInstance("signupListener", SignupListener(calls, listOf(client, other)))
+            refresh()
+        }
+        private val events = container.get<EventPublisher>()
+
+        init {
+            every { factory.create() } returns flowOf(connection).asPublisher()
+            every { otherFactory.create() } returns flowOf(otherConnection).asPublisher()
+            for ((name, target) in listOf("" to connection, "other " to otherConnection)) {
+                every { target.beginTransaction(any<TransactionDefinition>()) } answers { calls += "${name}begin"; completed }
+                every { target.commitTransaction() } answers { calls += "${name}commit"; completed }
+                every { target.rollbackTransaction() } answers { calls += "${name}rollback"; completed }
+                every { target.close() } answers { calls += "${name}close"; completed }
+            }
+        }
+
+        @AfterEach
+        fun closeContainer() = container.close()
+
+        private suspend fun awaitListener(id: Int) = withTimeout(5.seconds) {
+            while (calls.none { it.startsWith("listener:$id") }) yield()
+        }
+
+        @Test
+        fun `it runs listeners from joined calls after the commit and the release, and waits for them`() = runBlocking {
+            client.transactional {
+                events.publish(Created(1))
+                client.transactional { events.publish(Created(2)) }
+            }
+
+            assertEquals(listOf("begin", "commit", "close", "listener:1", "listener:2"), calls)
+        }
+
+        @Test
+        fun `it runs no listener after a rollback, a failed commit, or a raw transaction binding`() = runBlocking {
+            assertFailsWith<IllegalStateException> {
+                client.transactional {
+                    events.publish(Created(1))
+                    error("Write failed")
+                }
+            }
+            every { connection.commitTransaction() } returns flow<Void> { throw SQLException("Commit failed", "40001") }.asPublisher()
+            assertFailsWith<SQLException> { client.transactional { events.publish(Created(2)) } }
+            client.withTransactionConnection(connection) { events.publish(Created(3)) }
+
+            assertTrue(calls.none { it.startsWith("listener") })
+        }
+
+        @Test
+        fun `it still runs listeners when the release fails after the commit`() = runBlocking {
+            every { connection.close() } returns flow<Void> { throw SQLException("Close failed", "08003") }.asPublisher()
+
+            assertFailsWith<SQLException> { client.transactional { events.publish(Created(1)) } }
+            awaitListener(1)
+
+            assertEquals(listOf("begin", "commit", "listener:1"), calls)
+        }
+
+        @Test
+        fun `it still runs listeners when the caller is cancelled during the release`() = runBlocking {
+            val releasing = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            every { connection.close() } returns flow<Void> {
+                releasing.complete(Unit)
+                release.await()
+            }.asPublisher()
+
+            val caller = launch { client.transactional { events.publish(Created(1)) } }
+            releasing.await()
+            caller.cancel()
+            release.complete(Unit)
+            caller.join()
+            awaitListener(1)
+
+            assertEquals(listOf("begin", "commit", "listener:1"), calls)
+        }
+
+        @Test
+        fun `it runs events of a nested transaction on another database at the inner commit without either connection`() = runBlocking {
+            client.transactional {
+                other.transactional { events.publish(Created(1)) }
+                calls += "outer work"
+            }
+
+            assertEquals(
+                listOf("begin", "other begin", "other commit", "other close", "listener:1", "outer work", "commit", "close"),
+                calls,
+            )
+        }
+
+        @Test
+        fun `it records events of a call that rejoins the outer transaction from another database into the outer transaction`() = runBlocking {
+            assertFailsWith<IllegalStateException> {
+                client.transactional {
+                    other.transactional { client.transactional { events.publish(Created(1)) } }
+                    error("Outer work failed")
+                }
+            }
+
+            assertEquals(listOf("begin", "other begin", "other commit", "other close", "rollback", "close"), calls)
         }
     }
 }

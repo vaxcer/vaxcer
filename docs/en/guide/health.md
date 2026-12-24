@@ -70,7 +70,9 @@ class PaymentGatewayHealth(private val gateway: PaymentGateway) : HealthIndicato
 }
 ```
 
-If a check throws, it reports `DOWN` with only the exception class name. The response does not include the exception message. Values in `details` appear in the response as they are, so do not put passwords or internal addresses there.
+If a check throws, it reports `DOWN` with only the exception class name. The response does not include the exception message. Keep passwords and internal addresses out of `details` because the response includes these values.
+
+Use strings, numbers, booleans, `null`, lists, and maps with string keys in `Health.details`. The default [JSON codec](./json) also writes `java.time.Instant`, `java.time.Duration`, and `java.util.UUID` as strings unless you register a serializer for the type. For other objects, supply a serializer or convert the value to a JSON type before returning it. A missing serializer can make a probe return HTTP 500 even when the check reports `UP`.
 
 ## With the security module
 

@@ -1,6 +1,6 @@
 import { defineConfig, type DefaultTheme } from 'vitepress'
 import llmstxt from 'vitepress-plugin-llms'
-import { resolveExportedMarkdownLinks } from './markdown-links.mts'
+import { docsOrigin, pageConfig } from './pages.mts'
 
 function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
   const label = (ko: string, en: string) => locale === 'ko' ? ko : en
@@ -26,6 +26,7 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
       text: label('시작', 'Getting started'),
       items: [
         page('/guide/getting-started', '시작하기', 'Getting started'),
+        page('/guide/project-templates', 'GitHub 템플릿', 'GitHub templates'),
         page('/guide/project-cli', '프로젝트 생성 CLI', 'Project generator'),
         page('/guide/execution-model', '실행 모델', 'Execution model'),
       ],
@@ -141,7 +142,6 @@ function sidebar(locale: 'ko' | 'en'): DefaultTheme.SidebarItem[] {
   ]
 }
 
-const docsOrigin = 'https://vaxcer.org'
 const development = process.env.VAXCER_DOCS_CHANNEL === 'dev'
 const releaseBase = '/'
 const developmentBase = releaseBase + 'dev/'
@@ -178,7 +178,7 @@ export default defineConfig({
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: base + 'brand/vaxcer-icon.svg' }]],
   cleanUrls: true,
   lastUpdated: true,
-  buildEnd: config => resolveExportedMarkdownLinks(config, docsOrigin),
+  ...pageConfig(development),
   vite: {
     plugins: [llmstxt({
       domain: docsOrigin,

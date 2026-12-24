@@ -13,12 +13,16 @@ description: 어노테이션으로 OpenAPI 응답 예시를 추가하고, 스키
 예제는 `org.vaxcer.openapi`의 어노테이션과 `OrderService`의 `get(id)`, `save(order)`를 사용합니다.
 
 ```kotlin
+import kotlinx.serialization.Serializable
+
+@Serializable
 @Schema(description = "An order")
 data class Order(
     @param:Schema(description = "Order number", example = "A-1001") val id: String,
     @param:Schema(example = "3") val quantity: Int,
 )
 
+@Serializable
 data class Problem(val message: String)
 
 @Controller
@@ -80,10 +84,10 @@ fun list(): List<Order> = listOf(Order("A-1001", 3))
 
 ## 요청과 응답에서 스키마 재사용 {#schema-references}
 
-다음 예제는 `AccountSettings` 스키마를 등록하고 `PUT /settings`의 요청 본문과 200 응답에서 참조합니다. 앱의 `SettingsService.update`는 Jackson의 `ObjectNode`를 받아 `ObjectNode`를 반환합니다.
+다음 예제는 `AccountSettings` 스키마를 등록하고 `PUT /settings`의 요청 본문과 200 응답에서 참조합니다. 앱의 `SettingsService.update`는 `JsonObject`를 받아 `JsonObject`를 반환합니다.
 
 ```kotlin
-import tools.jackson.databind.node.ObjectNode
+import kotlinx.serialization.json.JsonObject
 
 private const val SETTINGS_SCHEMA = "#/components/schemas/AccountSettings"
 
@@ -102,7 +106,7 @@ class SettingsController(private val settingsService: SettingsService) {
     @PutMapping("/settings")
     @ApiOperation(requestBodyRef = SETTINGS_SCHEMA)
     @ApiResponse(status = 200, ref = SETTINGS_SCHEMA)
-    fun update(@RequestBody settings: ObjectNode): ObjectNode = settingsService.update(settings)
+    fun update(@RequestBody settings: JsonObject): JsonObject = settingsService.update(settings)
 }
 ```
 
@@ -112,7 +116,7 @@ class SettingsController(private val settingsService: SettingsService) {
 
 다른 응답 미디어 타입에는 `ApiContent(mediaType = "application/problem+json", ref = "#/components/schemas/Problem")`처럼 참조를 지정하세요. 같은 응답 스키마에 `type`과 `ref`를 함께 지정하면 `ref`가 우선합니다.
 
-같은 JSON 이름의 세터와 게터가 서로 다른 타입을 쓰면 공유 스키마는 두 형식을 `anyOf`로 표시합니다. 입력과 출력 각각에 정확한 타입이 필요하거나 사용자 정의 Jackson 매퍼로 형식을 바꿨다면 요청과 응답에 해당 스키마 참조를 지정하세요.
+[직접 등록한 JSON 코덱](./json#custom-codec)이 요청과 응답에 서로 다른 형식을 쓰면 각각에 맞는 스키마 참조를 지정하세요.
 
 ## Kotlin으로 문서 편집 {#document-customizers}
 

@@ -6,6 +6,8 @@ description: Run Vaxcer commands in a local shell or from a script
 
 Add `vaxcer-shell` to a Kotlin application to run a command against its services. Standalone commands use the app's configuration, profiles and constructor injection. They do not bind an HTTP port or start background workers.
 
+Apply the [serialization plugin](./json) to print the `User` object below as JSON.
+
 ```kotlin
 dependencies {
     implementation("org.vaxcer:vaxcer-shell:1.5.0")
@@ -28,9 +30,11 @@ import org.vaxcer.shell.runShell
 import kotlin.system.exitProcess
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
+import kotlinx.serialization.Serializable
 
 class App
 
+@Serializable
 data class User(val id: Long, val name: String)
 
 @Service

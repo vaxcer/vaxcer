@@ -13,12 +13,16 @@ If the application serves an existing contract with `vaxcer.openapi.source`, edi
 The example uses annotations from `org.vaxcer.openapi` and the `get(id)` and `save(order)` methods on `OrderService`.
 
 ```kotlin
+import kotlinx.serialization.Serializable
+
+@Serializable
 @Schema(description = "An order")
 data class Order(
     @param:Schema(description = "Order number", example = "A-1001") val id: String,
     @param:Schema(example = "3") val quantity: Int,
 )
 
+@Serializable
 data class Problem(val message: String)
 
 @Controller
@@ -80,10 +84,10 @@ The 200 response for `GET /orders` has the description `Order list`. In the `app
 
 ## Reuse a schema for a request and response {#schema-references}
 
-This example registers the `AccountSettings` schema and references it from the request body and the 200 response for `PUT /settings`. The application supplies `SettingsService.update`, which takes a Jackson `ObjectNode` and returns an `ObjectNode`.
+This example registers the `AccountSettings` schema and references it from the request body and the 200 response for `PUT /settings`. The application supplies `SettingsService.update`, which takes a `JsonObject` and returns a `JsonObject`.
 
 ```kotlin
-import tools.jackson.databind.node.ObjectNode
+import kotlinx.serialization.json.JsonObject
 
 private const val SETTINGS_SCHEMA = "#/components/schemas/AccountSettings"
 
@@ -102,7 +106,7 @@ class SettingsController(private val settingsService: SettingsService) {
     @PutMapping("/settings")
     @ApiOperation(requestBodyRef = SETTINGS_SCHEMA)
     @ApiResponse(status = 200, ref = SETTINGS_SCHEMA)
-    fun update(@RequestBody settings: ObjectNode): ObjectNode = settingsService.update(settings)
+    fun update(@RequestBody settings: JsonObject): JsonObject = settingsService.update(settings)
 }
 ```
 
@@ -112,7 +116,7 @@ Check the response to `GET /openapi.json` for `components.schemas.AccountSetting
 
 For another response media type, use an entry such as `ApiContent(mediaType = "application/problem+json", ref = "#/components/schemas/Problem")`. When both `type` and `ref` are set on the same response schema, `ref` takes precedence.
 
-If a setter and getter use the same JSON name with different types, the shared schema lists both shapes in `anyOf`. Use separate request and response schema references when clients need the exact type for each direction, or when a custom Jackson mapper changes the JSON representation.
+If a [custom JSON codec](./json#custom-codec) reads and writes different shapes, use separate schema references for the request and response.
 
 ## Edit the document in Kotlin {#document-customizers}
 

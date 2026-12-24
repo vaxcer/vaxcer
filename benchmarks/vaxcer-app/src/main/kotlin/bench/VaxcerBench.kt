@@ -1,5 +1,6 @@
 package bench
 
+import kotlinx.serialization.Serializable
 import org.vaxcer.runVaxcer
 import org.vaxcer.web.annotation.Controller
 import org.vaxcer.web.annotation.GetMapping
@@ -10,7 +11,9 @@ import kotlinx.coroutines.delay
 
 class VaxcerBench
 
+@Serializable
 data class Message(val message: String)
+@Serializable
 data class UserView(val id: Long, val name: String, val q: String)
 
 @Controller

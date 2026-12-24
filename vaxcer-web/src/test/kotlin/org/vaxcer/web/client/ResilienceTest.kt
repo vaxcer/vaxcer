@@ -2,8 +2,7 @@ package org.vaxcer.web.client
 
 import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpStatus
-import org.vaxcer.web.json.JacksonJsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.currentTime
@@ -19,7 +18,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class ResilienceTest {
-    private val codec = JacksonJsonCodec(defaultJsonMapper())
+    private val codec = KotlinxJsonCodec()
     private val client = WebClient.create("https://api.example.com", codec)
     // A random value of 1.0 removes the jitter, so each delay equals the computed backoff.
     private val noJitter = object : Random() {

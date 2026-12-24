@@ -1,126 +1,114 @@
 package org.vaxcer.web.mvc
 
+import org.vaxcer.core.json.defaultJson
 import org.vaxcer.web.http.MediaType
 import org.vaxcer.web.http.MediaTypes
-import tools.jackson.databind.BeanProperty
-import tools.jackson.databind.JavaType
-import tools.jackson.databind.JsonNode
-import tools.jackson.databind.MapperFeature
-import tools.jackson.databind.jsonFormatVisitors.JsonArrayFormatVisitor
-import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitable
-import tools.jackson.databind.jsonFormatVisitors.JsonFormatVisitorWrapper
-import tools.jackson.databind.jsonFormatVisitors.JsonMapFormatVisitor
-import tools.jackson.databind.jsonFormatVisitors.JsonObjectFormatVisitor
-import tools.jackson.databind.node.ObjectNode
-import tools.jackson.dataformat.csv.CsvMapper
-import tools.jackson.dataformat.csv.CsvSchema
-import java.io.ByteArrayOutputStream
-import java.util.Optional
-import java.util.concurrent.ConcurrentHashMap
+import org.vaxcer.web.json.isConcrete
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.SerialKind
+import kotlinx.serialization.descriptors.StructureKind
+import kotlinx.serialization.descriptors.getContextualDescriptor
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.serializer
+import kotlinx.serialization.serializerOrNull
 import kotlin.reflect.KType
-import kotlin.reflect.jvm.javaType
 
 /**
- * Writes an object or a collection of objects as CSV rows below a header line.
- * Uses the charset in `Content-Type` or UTF-8 if the header omits the charset.
- * The columns come from the declared type. A nested object becomes columns such as `address.city`,
- * and a list of plain values becomes one cell separated by semicolons.
- *
- * Set [escapeFormulas] if people open the output in a spreadsheet application. Text that starts with `=`, `+`, `-`, `@`, a tab,
- * or a carriage return then gets a leading apostrophe, so it cannot run as a formula. This changes the value for other programs.
- * Register `CsvBodyWriter(escapeFormulas = true)` as a Vaxel to replace the built-in writer. It requires `jackson-dataformat-csv`.
+ * Writes a serializable object or a collection of objects as CSV with a header.
+ * Nested property names use dots. A semicolon separates plain values in a list.
+ * Enable [escapeFormulas] to prefix spreadsheet formulas in text cells with an apostrophe.
  */
+@OptIn(ExperimentalSerializationApi::class)
 public class CsvBodyWriter(private val escapeFormulas: Boolean = false) : MessageBodyWriter {
-    private val mapper by lazy {
-        CsvMapper.builder().addModule(kotlinModule()).disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY).build()
+    private var json = defaultJson()
+
+    internal fun withJson(json: Json): CsvBodyWriter {
+        if (this.json === json) return this
+        return CsvBodyWriter(escapeFormulas).also {
+            it.json = if (json.configuration.encodeDefaults && json.configuration.explicitNulls) json else Json(json) {
+                encodeDefaults = true
+                explicitNulls = true
+            }
+        }
     }
-    private val schemas = ConcurrentHashMap<JavaType, Optional<CsvSchema>>()
 
     override val mediaTypes: List<String> = listOf(MediaType.TEXT_CSV)
 
-    override fun supports(type: KType): Boolean = schema(type) != null
+    override fun supports(type: KType): Boolean = columns(type) != null
 
     override fun write(value: Any, type: KType, contentType: String): ByteArray {
-        val schema = checkNotNull(schema(type)) { "Cannot write $type as CSV. $SUPPORTED_ROWS" }
-        val charset = MediaTypes.charset(contentType)
-        val tree = mapper.valueToTree<JsonNode>(value)
-        val rows = (if (tree.isArray) tree.toList() else listOf(tree)).map { row ->
-            mapper.createObjectNode().also { flatten(row, "", it, schema) }
-        }
-        val writer = mapper.writer(schema)
-        if (charset == Charsets.UTF_8) return writer.writeValueAsBytes(rows)
-
-        val output = ByteArrayOutputStream()
-        output.writer(charset).use { writer.writeValue(it, rows) }
-        return output.toByteArray()
+        val columns = checkNotNull(columns(type)) { "Cannot write $type as CSV. $SUPPORTED_ROWS" }
+        val tree = json.encodeToJsonElement(json.serializersModule.serializer(type), value)
+        val rows = if (tree is JsonArray) tree else listOf(tree)
+        return buildString {
+            append(columns.joinToString(",") { quote(escape(it.name)) }).append('\n')
+            for (row in rows) {
+                val record = columns.joinToString(",") { quote(cell(row, it)) }
+                // Readers can skip a blank line, so quote a single empty field.
+                append(record.ifEmpty { "\"\"" }).append('\n')
+            }
+        }.toByteArray(MediaTypes.charset(contentType))
     }
 
-    private fun flatten(node: JsonNode, name: String, row: ObjectNode, schema: CsvSchema) {
-        when {
-            node.isObject -> for ((key, child) in node.properties()) flatten(child, if (name.isEmpty()) key else "$name.$key", row, schema)
-            // A null nested object has no column of its own. Its columns stay empty.
-            node.isNull -> if (schema.column(name) != null) row.putNull(name)
-            node.isArray -> row.put(name, escape(node.joinToString(";") { if (it.isNull) "" else it.asString() }))
-            node.isString -> row.put(name, escape(node.stringValue()))
-            else -> row.set(name, node)
+    private class Column(val path: List<String>) {
+        val name = path.joinToString(".")
+    }
+
+    private fun cell(row: JsonElement, column: Column): String {
+        var value = row
+        for (key in column.path) {
+            if (value is JsonNull) return ""
+            value = checkNotNull((value as? JsonObject)?.get(key)) {
+                "Cannot write CSV column '${column.name}' because the serializer omitted a field"
+            }
         }
+        if (value is JsonArray) return escape(value.joinToString(";") { it.jsonPrimitive.contentOrNull.orEmpty() })
+        val scalar = value.jsonPrimitive
+        return if (scalar.isString) escape(scalar.content) else scalar.contentOrNull.orEmpty()
     }
 
     private fun escape(text: String) = if (escapeFormulas && text.isNotEmpty() && text[0] in "=+-@\t\r") "'$text" else text
 
-    private fun schema(type: KType): CsvSchema? {
-        val declared = mapper.constructType(type.javaType)
-        val row = if (declared.isCollectionLikeType || declared.isArrayType) declared.contentType else declared
-        return schemas.computeIfAbsent(row) {
-            val names = if (shape(row).properties.isEmpty()) null else columns(row, "", emptySet())
-            Optional.ofNullable(names?.fold(CsvSchema.builder()) { schema, name -> schema.addColumn(name) }?.build()?.withHeader())
-        }.orElse(null)
+    private fun quote(text: String): String =
+        if (text.any { it in ",\"\r\n" }) "\"" + text.replace("\"", "\"\"") + "\"" else text
+
+    private fun columns(type: KType): List<Column>? {
+        if (!type.isConcrete()) return null
+        val descriptor = json.serializersModule.serializerOrNull(type)?.descriptor ?: return null
+        val row = if (descriptor.kind == StructureKind.LIST) descriptor.element(0) else descriptor
+        if (row.kind != StructureKind.CLASS || row.isInline) return null
+        return columns(row, emptyList(), emptySet())?.takeIf { it.isNotEmpty() && it.distinctBy(Column::name).size == it.size }
     }
 
-    /** Returns the column names of [type], or null if its properties do not have a fixed set of plain values. */
-    private fun columns(type: JavaType, name: String, parents: Set<JavaType>): List<String>? {
-        val shape = shape(type)
-        val item = shape.item
-        return when {
-            shape.isMap || type in parents -> null
-            item != null -> if (shape(item).isPlain) listOf(name) else null
-            shape.isObject -> shape.properties.flatMap { property ->
-                columns(property.type, if (name.isEmpty()) property.name else "$name.${property.name}", parents + type) ?: return null
-            }
-            else -> listOf(name)
-        }
+    private fun SerialDescriptor.element(index: Int): SerialDescriptor {
+        val element = getElementDescriptor(index)
+        if (element.kind != SerialKind.CONTEXTUAL) return element
+        return json.serializersModule.getContextualDescriptor(element) ?: element
     }
 
-    private fun shape(type: JavaType): Shape = Shape().also { mapper.acceptJsonFormatVisitor(type, it) }
-
-    /** Reads the structure that Jackson writes for a type, so annotations such as `@JsonProperty` and `@JsonIgnore` apply. */
-    private class Shape : JsonFormatVisitorWrapper.Base() {
-        val properties = mutableListOf<BeanProperty>()
-        var isObject = false
-        var isMap = false
-        var isArray = false
-        var item: JavaType? = null
-        val isPlain get() = !isObject && !isMap && !isArray
-
-        override fun expectObjectFormat(type: JavaType): JsonObjectFormatVisitor {
-            isObject = true
-            return object : JsonObjectFormatVisitor.Base(context) {
-                override fun property(property: BeanProperty) { properties += property }
-                override fun optionalProperty(property: BeanProperty) { properties += property }
-            }
+    private fun columns(type: SerialDescriptor, path: List<String>, parents: Set<SerialDescriptor>): List<Column>? = when {
+        type.isInline -> columns(type.element(0), path, parents)
+        type.kind is PrimitiveKind || type.kind == SerialKind.ENUM -> listOf(Column(path))
+        type.kind == StructureKind.LIST -> {
+            var item = type.element(0)
+            while (item.isInline) item = item.element(0)
+            if (item.kind is PrimitiveKind || item.kind == SerialKind.ENUM) listOf(Column(path)) else null
         }
-
-        override fun expectMapFormat(type: JavaType): JsonMapFormatVisitor? {
-            isMap = true
-            return null
+        type.kind == StructureKind.CLASS && type !in parents -> (0 until type.elementsCount).flatMap { index ->
+            val serialName = type.getElementName(index)
+            val key = json.configuration.namingStrategy?.serialNameForJson(type, index, serialName) ?: serialName
+            columns(type.element(index), path + key, parents + type) ?: return null
         }
-
-        override fun expectArrayFormat(type: JavaType): JsonArrayFormatVisitor {
-            isArray = true
-            return object : JsonArrayFormatVisitor.Base(context) {
-                override fun itemsFormat(handler: JsonFormatVisitable, elementType: JavaType) { item = elementType }
-            }
-        }
+        else -> null
     }
 
     internal companion object {

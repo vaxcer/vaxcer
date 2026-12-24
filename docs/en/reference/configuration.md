@@ -111,6 +111,7 @@ For the behavior of each setting, see [Running the server](../guide/server) and 
 | `vaxcer.blocking.detection` | `true` | Enable event loop blocking detection |
 | `vaxcer.blocking.warn-threshold` | `200ms` | Log a warning when a coroutine runs on an event loop without suspending for this long |
 | `vaxcer.di.mode` | `auto` | `auto` uses KSP definitions when available. `generated` requires generated definitions. `reflection` uses reflection |
+| `vaxcer.events.after-commit.shutdown-timeout` | `10s` | Longest wait at shutdown for running [after-commit listeners](../guide/di#after-commit). The remaining listeners are then cancelled. `0s` does not wait. Negative values are rejected |
 
 ## Local shell and diagnostic commands {#local-shell}
 

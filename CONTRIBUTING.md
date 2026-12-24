@@ -81,7 +81,8 @@ npm run build
 Use the [compatibility policy](docs/en/reference/compatibility.md) when you prepare the release notes.
 
 - [ ] Review the ABI diff and check existing Kotlin calls for overload ambiguity.
-- [ ] List deprecated or removed APIs, their replacements, and the release that announced each removal.
+- [ ] List deprecated or removed APIs, their replacements, and the announcement and removal versions.
+- [ ] For package moves or module mergers, show how to update imports and dependencies. List what to recompile.
 - [ ] Document renamed keys, environment variables, module coordinates, and changes to the minimum JDK, Kotlin, or KSP version.
 - [ ] Explain any exception to the notice period and the action users must take. Check both languages.
 

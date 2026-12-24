@@ -2,6 +2,7 @@
   "version": 1,
   "properties": [
     {"name": "vaxcer.di.mode", "type": "kotlin.String", "required": false, "nullable": false, "hasDefault": true, "enumValues": ["auto", "generated", "reflection"]},
+    {"name": "vaxcer.events.after-commit.shutdown-timeout", "type": "kotlin.time.Duration", "required": false, "nullable": false, "hasDefault": true},
     {"name": "vaxcer.profiles.active", "type": "kotlin.collections.List<kotlin.String>", "required": false, "nullable": false, "hasDefault": true},
     {"name": "vaxcer.env.*.name", "type": "kotlin.String", "required": true, "nullable": false, "hasDefault": false},
     {"name": "vaxcer.env.*.literal", "type": "kotlin.Boolean", "required": false, "nullable": false, "hasDefault": true},

@@ -5,8 +5,7 @@ import org.vaxcer.security.AccessPolicy
 import org.vaxcer.web.annotation.Controller
 import org.vaxcer.web.annotation.GetMapping
 import org.vaxcer.web.annotation.PostMapping
-import org.vaxcer.web.json.JacksonJsonCodec
-import org.vaxcer.web.json.defaultJsonMapper
+import org.vaxcer.web.json.KotlinxJsonCodec
 import org.vaxcer.web.mvc.ControllerRegistrar
 import org.vaxcer.web.routing.Router
 import org.junit.jupiter.api.Test
@@ -15,7 +14,7 @@ import kotlin.test.assertEquals
 class SecurityAnnotationsTest {
     @Test
     fun `when a route has a PUBLIC access policy and no configured rule then the document marks it public`() {
-        val routes = ControllerRegistrar(Router(), JacksonJsonCodec(defaultJsonMapper())).register(Catalog())
+        val routes = ControllerRegistrar(Router(), KotlinxJsonCodec()).register(Catalog())
 
         assertEquals(setOf("GET /catalog"), publicAnnotatedRoutes(routes, configured = setOf("GET /catalog/featured")))
     }

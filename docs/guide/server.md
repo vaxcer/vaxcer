@@ -252,6 +252,7 @@ shutdown-grace-period = "30s"  # Default 10s
    - HTTP/3에서는 `GOAWAY`를 보내고 새 요청 스트림을 거절합니다. 응답을 재전송할 수 있도록 기존 QUIC 연결이 모두 닫히거나 종료 유예 시간이 끝날 때까지 UDP 소켓을 열어 둡니다.
    - WebSocket 세션은 1001(Going Away)로 닫습니다.
 4. 처리 중인 요청을 `shutdown-grace-period`까지 기다립니다. 시간이 지나면 남은 요청을 취소하고 연결을 닫습니다.
+5. 실행 중인 [커밋 후 리스너](./di#after-commit)를 `vaxcer.events.after-commit.shutdown-timeout`까지 기다립니다. 시간이 지나면 남은 리스너를 취소하고 이벤트 루프를 닫습니다. 이 시간은 `shutdown-grace-period`와 별도이므로 Kubernetes 종료 유예 시간을 정할 때 함께 더하세요.
 
 `immediate`이면 3, 4단계를 건너뛰고 열린 연결을 바로 닫습니다. 코드에서 `shutdownGracePeriod`를 지정하면 두 설정보다 우선합니다.
 

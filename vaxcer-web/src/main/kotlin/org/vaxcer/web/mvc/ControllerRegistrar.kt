@@ -1,5 +1,6 @@
 package org.vaxcer.web.mvc
 
+import org.vaxcer.core.json.defaultJson
 import org.vaxcer.runtime.BlockingWorkerRejectedException
 import org.vaxcer.web.annotation.ApiVersion
 import org.vaxcer.web.annotation.Blocking
@@ -23,6 +24,7 @@ import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.HttpStatus
 import org.vaxcer.web.json.JsonCodec
+import org.vaxcer.web.json.KotlinxJsonCodec
 import org.vaxcer.web.routing.MappingPaths
 import org.vaxcer.web.routing.PathPattern
 import org.vaxcer.web.routing.Route
@@ -76,12 +78,14 @@ public class ControllerRegistrar(
         if (generated) generatedHandlerCount++
     }
 
+    private val formats = BuiltinBodyFormats((codec as? KotlinxJsonCodec)?.applicationJson ?: defaultJson())
     private val builtinResolver = BuiltinArgumentResolver(codec, customBodyReaders.onEach { reader ->
         check(reader.mediaTypes.none(JsonCodec::isJson)) { "${reader::class.simpleName} cannot read JSON. Register a JsonCodec instead" }
-    } + BuiltinBodyFormats.readers)
-    private val bodyWriters = customBodyWriters.onEach { writer ->
+    } + formats.readers)
+    private val bodyWriters = customBodyWriters.map { writer ->
         check(writer.mediaTypes.none(JsonCodec::isJson)) { "${writer::class.simpleName} cannot write JSON. Register a JsonCodec instead" }
-    } + BuiltinBodyFormats.writers
+        if (writer is CsvBodyWriter) writer.withJson(formats.json) else writer
+    } + formats.writers
     internal var parameterValidation: JakartaParameterValidation? = null
     private val adviceHandlers = mutableListOf<ExceptionHandlerMethod>()
 

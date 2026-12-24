@@ -26,6 +26,8 @@ If formats tie under one wildcard, such as `*/*`, the element type's default win
 
 When the server uses `Accept`, it adds `Accept` to `Vary`, including on `304 Not Modified` responses from the same handler. It leaves `Vary: *` unchanged.
 
+For JSON streams, declare the element type and [generate serializers](./json) for DTOs such as `Order` and `Price`.
+
 ```kotlin
 @GetMapping("/orders/export")
 fun export(): Flow<Order> = orderRepository.streamAll()      // The Accept header selects the response format.
