@@ -86,9 +86,11 @@ If Kafka is enabled in the same app, RabbitMQ consumes only `BrokerMessageSubscr
 
 ## Handle failures and observe the broker
 
-Each subscription runs one handler at a time in a coroutine. RabbitMQ limits outstanding deliveries per subscription to `prefetch`. The consumer acknowledges a delivery after the handler succeeds. It keeps a failed delivery unacknowledged while retrying it in the same coroutine after `retry-backoff`. After `max-retries`, it rejects the delivery without requeueing. RabbitMQ routes it to the queue's dead-letter exchange if one is configured and drops it otherwise.
+Each subscription processes one message at a time. `prefetch` limits unacknowledged deliveries per subscription. The consumer acknowledges a message when the handler succeeds. On failure, it waits for `retry-backoff` and retries in the same coroutine up to `max-retries` times. If all attempts fail, the consumer rejects the message. RabbitMQ sends it to the queue's dead-letter exchange or discards it if none is configured.
 
-Retries count additional attempts for the current delivery. An app shutdown or a connection failure can cause RabbitMQ to redeliver an unacknowledged message and start a new set of attempts. Make handlers safe to run again. The module reconnects interrupted consumers. If the broker rejects a running subscription with an access or precondition error, the module stops the subscription and calls registered `SubscriptionStoppedObserver` instances. It does the same after a JVM failure such as `OutOfMemoryError` or `InternalError` in a handler. RabbitMQ then returns the unacknowledged message to the queue.
+The module reconnects after a connection failure. If RabbitMQ redelivers an unacknowledged message after a disconnect or shutdown, the retry count starts over. Make handlers safe to run more than once for the same message.
+
+The module stops the subscription and notifies `SubscriptionStoppedObserver` if the broker reports an access or precondition error or the handler encounters a JVM failure such as `OutOfMemoryError` or `InternalError`. RabbitMQ returns unacknowledged messages to the queue.
 
 The `rabbitmq` readiness check verifies that all existing subscription sessions are active. For a publisher-only app, it reuses the connection opened at startup and reconnects only if that connection has closed. `vaxcer-metrics` records each handler attempt in `vaxcer_message_attempts_total` and reports `vaxcer_message_age_seconds` for successful deliveries that have a message timestamp. Labels use the subscription group and queue.
 

@@ -94,6 +94,7 @@ coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", ve
 netty-bom = { module = "io.netty:netty-bom", version.ref = "netty" }
 netty-codec-http = { module = "io.netty:netty-codec-http" }
 netty-codec-http2 = { module = "io.netty:netty-codec-http2" }
+netty-codec-http3 = { module = "io.netty:netty-codec-http3" }
 netty-handler = { module = "io.netty:netty-handler" }
 netty-transport = { module = "io.netty:netty-transport" }
 netty-classes-epoll = { module = "io.netty:netty-transport-classes-epoll" }

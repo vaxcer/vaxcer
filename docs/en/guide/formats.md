@@ -66,9 +66,9 @@ The built-in CBOR codec reads and writes `ByteArray` properties as byte strings.
 
 With `KotlinxJsonCodec`, the CSV writer uses the application's `Json` naming strategy and serializers for both column headers and row values. For an `@Contextual` field, register its serializer in the same `Json` instance.
 
-The built-in CSV writer uses UTF-8 by default. To use another charset, set the `charset` parameter in `@Produces`, for example `@Produces("text/csv; charset=EUC-KR")`. If the charset cannot represent a character, the writer replaces it with a substitute such as `?` and does not report an error. For example, `김똠` becomes `김?` in EUC-KR. Use UTF-8 if you must preserve the original values.
+CSV responses default to UTF-8. If you set `@Produces("text/csv; charset=EUC-KR")`, the writer silently replaces characters that EUC-KR cannot encode. For example, `김똠` becomes `김?`. Use UTF-8 to preserve the text.
 
-By default, a [native image](./native-image) includes only UTF-8, UTF-16, US-ASCII, ISO-8859-1, and the default charset of the build environment. If you set a charset that the image does not include, such as EUC-KR, the server returns 500. To use such a charset, add this build option to `build.gradle.kts`. It includes every charset in the JDK, so the executable can be larger.
+If the [native image](./native-image) lacks the requested charset, the server returns 500. The image includes UTF-8, UTF-16, US-ASCII, ISO-8859-1, and the build environment's default charset. For other charsets such as EUC-KR, add this option to `build.gradle.kts`. It includes all JDK charsets and can increase the executable size.
 
 ```kotlin
 graalvmNative {
@@ -188,7 +188,7 @@ suspend fun documents(@PathVariable id: Long): ResponseEntity<Flow<ByteArray>> {
 `zip` sets the `Content-Type` and the download name. In this example, `@Produces` makes the OpenAPI document show `application/zip`.
 
 - The server compresses and sends the archive in chunks, so it does not hold a large file in memory. The block runs on the blocking worker pool.
-- The server sends the status before running the ZIP block. If the block throws, the server closes the HTTP/1.1 connection or the affected HTTP/2 stream. Finish lookups and checks before calling `zip` to report failures with an HTTP status.
+- The server sends the status before running the ZIP block. If the block throws, the server closes the connection on HTTP/1.1 or just the affected stream on HTTP/2 and HTTP/3. Finish lookups and checks before calling `zip` to report failures with an HTTP status.
 - Use a relative entry name such as `reports/invoice.pdf`, with `/` as the separator. Empty path segments and the segments `.` and `..` are invalid.
 
 ## Request bodies {#request-body}

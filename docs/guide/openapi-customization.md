@@ -4,13 +4,13 @@ description: 어노테이션으로 OpenAPI 응답 예시를 추가하고, 스키
 
 # OpenAPI 문서 편집
 
-Vaxcer가 라우트에서 생성하는 문서에는 컨트롤러 어노테이션으로 설명과 응답 예시를 추가할 수 있습니다. 스키마 정의나 문서 전체의 필드를 편집할 때는 `OpenApiDocumentCustomizer`를 등록하세요. 먼저 앱에서 [OpenAPI 문서 생성](./openapi)을 켜세요.
+[OpenAPI 문서 생성](./openapi)을 켠 뒤 컨트롤러 어노테이션으로 설명과 응답 예시를 추가하세요. 스키마 정의나 문서 전체의 필드를 편집하려면 `OpenApiDocumentCustomizer`를 등록하세요.
 
 `vaxcer.openapi.source`로 기존 JSON 계약을 제공하는 앱에서는 해당 파일을 직접 편집하세요.
 
 ## 컨트롤러에 설명과 예시 추가 {#annotations}
 
-컨트롤러에 `org.vaxcer.openapi`의 어노테이션을 붙여 문서를 보완할 수 있습니다. 예제에서는 앱의 `OrderService`가 `get(id)`와 `save(order)`를 제공한다고 가정합니다.
+예제는 `org.vaxcer.openapi`의 어노테이션과 `OrderService`의 `get(id)`, `save(order)`를 사용합니다.
 
 ```kotlin
 import kotlinx.serialization.Serializable
@@ -51,15 +51,19 @@ class OrderController(private val orders: OrderService) {
 | 어노테이션 | 대상 | 문서 내용 |
 |---|---|---|
 | `@ApiOperation` | 컨트롤러 함수 | `summary`와 `description`으로 작업을 설명합니다. `tags`는 기본 태그인 컨트롤러 이름을 대체합니다. `requestBodyRef`로 JSON 요청 본문의 스키마 참조를 지정합니다. |
-| `@ApiResponse` | 컨트롤러 함수 | 같은 상태 코드의 자동 응답을 대체합니다. `type` 또는 `ref`로 JSON 본문 스키마를, `content`로 미디어 타입과 이름 붙인 예시를, `headers`로 응답 헤더를 지정합니다. 본문 설정을 모두 생략하면 본문 없는 응답으로 기록합니다. 1xx·204·205·304 응답에서는 본문 설정을 무시하고 설명과 헤더만 기록합니다. [반환 타입에서 본문 추론](#infer-return-type) |
+| `@ApiResponse` | 컨트롤러 함수 | 같은 상태 코드의 응답을 대체합니다. `type`이나 `ref`로 JSON 스키마를, `content`로 미디어 타입과 이름이 있는 예시를, `headers`로 헤더를 지정하세요. 기본값은 본문 없음입니다. [반환 타입에서 본문 추론](#infer-return-type) |
 | `@Schema` | 클래스, 프로퍼티, 필드, 생성자 파라미터, 핸들러 파라미터 | 클래스에는 `description`이 들어갑니다. 프로퍼티 예시는 `examples`, 경로·쿼리·헤더·쿠키 파라미터 예시는 `example`에 들어갑니다. |
 | `@Deprecated` | 컨트롤러 함수 | `deprecated: true` |
 
 `example`은 문자열로 적습니다. 스키마 타입이 정수, 숫자, 불리언이면 그 타입으로 바꾸고, 바꿀 수 없으면 문자열로 둡니다. 주 생성자에 선언한 프로퍼티에는 `@param:Schema`, `@property:Schema`, `@field:Schema` 중 하나를 쓰세요.
 
-요청 본문 전체에 설명을 붙이려면 `@RequestBody` 파라미터에 `@Schema(description = "...")`를 쓰세요. 응답 예시의 `ApiExample.value`에는 JSON 값 하나를 적습니다. 예를 들어 JSON 문자열은 Kotlin에서 `value = "\"missing\""`으로 적습니다. 예시를 JSON으로 읽을 수 없으면 앱이 시작되지 않습니다. `application/json`에 `ApiContent`를 지정하면 그 항목이 `@ApiResponse`의 `type`이나 `ref`보다 우선합니다.
+요청 본문 전체를 설명하려면 `@RequestBody` 파라미터에 `@Schema(description = "...")`를 붙이세요.
 
-예제의 `@ApiResponse`는 404 응답의 형식을 문서에 기록합니다. 주문을 찾지 못했을 때 실제로 `application/problem+json`과 예제의 본문을 반환하도록 앱의 오류 핸들러를 설정하세요. [예외 처리](./errors)
+`ApiExample.value`에는 JSON 값 하나를 적으세요. 예를 들어 JSON 문자열은 Kotlin에서 `value = "\"missing\""`으로 씁니다. JSON 형식이 잘못되면 앱이 시작되지 않습니다.
+
+`application/json`에 지정한 `ApiContent`는 `@ApiResponse`의 `type`과 `ref`보다 우선합니다. 1xx, 204, 205, 304 응답에는 본문 설정을 무시하고 설명과 헤더만 기록합니다.
+
+예제의 `@ApiResponse`는 404 응답을 문서화합니다. 주문을 찾지 못했을 때 예제와 같은 `application/problem+json` 본문을 보내려면 [오류 핸들러](./errors)를 설정하세요.
 
 ## 응답 설명을 추가할 때 본문 스키마 유지 {#infer-return-type}
 
@@ -74,7 +78,7 @@ fun list(): List<Order> = listOf(Order("A-1001", 3))
 `GET /orders`의 200 응답 설명은 `Order list`입니다. `application/json` 스키마의 `type`은 `array`이고 `items.$ref`는 `#/components/schemas/Order`입니다.
 
 - `status`가 핸들러의 응답 코드와 같고 2xx일 때만 본문을 추론합니다. 기본 응답 코드는 200입니다. `@ResponseStatus`를 사용했다면 해당 코드를 지정하세요.
-- HEAD 작업과 204·205 응답에는 `content`를 생성하지 않습니다. 설명과 헤더는 유지합니다.
+- HEAD 작업과 204, 205 응답은 `content`를 추론하지 않습니다. 설명과 헤더는 유지합니다.
 - `@Produces`를 지정하면 해당 미디어 타입을 사용합니다. 반환 타입이 `Unit`이면 `content`를 생성하지 않습니다.
 - `Unit::class` 외의 `type`, 비어 있지 않은 `ref` 또는 `content` 항목을 하나라도 지정하면 직접 지정한 본문만 사용합니다. 추론한 미디어 타입은 추가하지 않습니다.
 

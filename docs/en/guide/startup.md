@@ -4,31 +4,33 @@ description: Choose which startup messages to log and add a message when the app
 
 # Startup logs
 
-Use `vaxcer.startup.exclude` in `application.toml` to hide individual startup messages. For example, omit active profiles and the route count with this setting.
+List the IDs to hide in `vaxcer.startup.exclude` in `application.toml`. This example hides the active profiles and route count.
 
 ```toml
 [vaxcer.startup]
 exclude = ["profiles", "routes"]
 ```
 
-Set `enabled = false` in the same section to turn off all startup entries, including the migration warning. Other warnings, errors, access logs, and shutdown messages keep their own logging settings.
+Set `enabled = false` in the same section to turn off startup logs, including the migration warning. Other warnings, errors, access logs, and shutdown messages keep their own settings.
 
 ## Choose entries {#entries}
 
-`runVaxcer` reports each stage as it completes. The HTTP listener can accept requests before workers finish starting. Look for `started` to confirm that all workers have started.
+`runVaxcer` logs each stage as it completes. The HTTP server can accept requests before all workers start. Look for `started` to confirm that all workers have started.
 
 | ID | Information |
 |---|---|
 | `application`, `profiles`, `configuration` | Application class and Java version, active profiles, and configuration file names |
-| `namespace-migration` | A temporary WARN message about [updating dependencies and imports](../reference/releases/v1-5-0). It appears once per launch, even after you migrate. |
+| `namespace-migration` | Temporary WARN message about [updating dependencies and imports](../reference/releases/v1-5-0). Appears once per launch, even after migration. |
 | `modules`, `discovery` | Discovered extension modules and the number of [KSP definitions](./ksp) when available |
 | `vaxels`, `handlers`, `routes` | Vaxel count after initialization, handler counts when generated invokers are in use, and HTTP route count |
 | `server`, `grpc` | HTTP listener address, transport and protocols, and the dedicated or shared gRPC port |
 | `started` | Application name and elapsed startup time |
 
-[Worker mode](./application-modes) skips HTTP and gRPC listener entries. A standalone `vaxcer { … }` server reports startup when you call `start()`. It has no container or workers. Standalone shell commands and one-shot contexts skip these entries.
+[Worker mode](./application-modes) omits the HTTP and gRPC server entries. A standalone `vaxcer { … }` server logs startup when you call `start()`. Standalone shell commands and one-shot contexts skip startup logs.
 
 ## Add a message {#custom}
+
+Use `entry` to log a message when the app is ready. To see the route count in this example, remove `routes` from the earlier `exclude` list.
 
 ```kotlin
 import org.vaxcer.runVaxcer
@@ -46,8 +48,8 @@ fun main() {
 }
 ```
 
-The `startup` block can override `enabled`. Both `remove` and `exclude` take precedence over entries with the same ID. The last `entry` for an ID replaces the previous message. The example prints the route count once, when the app is ready.
+For each ID, only the last `entry` sets the message. Both `remove` and `exclude` suppress the entry even if you register it again. Setting `enabled` in `startup` overrides the configuration file.
 
-The callback receives `StartupInfo` with the application name, profiles, configuration file names, module names, Vaxel and route counts, HTTP port, and elapsed time in milliseconds. The port is null in worker mode. Return `null` to skip a message. Avoid logging credentials.
+`StartupInfo` gives the callback the app name, profiles, configuration file and module names, Vaxel and route counts, HTTP port, and elapsed startup time in milliseconds. The port is `null` in worker mode. Return `null` to skip a message. Keep credentials out of logs.
 
-For a reusable module, register a Vaxel that implements `org.vaxcer.startup.StartupLogContributor`. Give it a unique `id` and return the message from `message(info)`. Vaxcer runs contributors in [order](./di) before application entries. For example, `GrpcServer` contributes the `grpc` entry.
+For a shared module, register a Vaxel that implements `org.vaxcer.startup.StartupLogContributor`. Give it a unique `id` and return the message from `message(info)`. Vaxcer runs contributors in [order](./di) before app entries.

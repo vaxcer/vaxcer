@@ -6,9 +6,11 @@ description: Stream Flow responses as JSON arrays, NDJSON, or SSE. Read streamin
 
 ## Responses
 
-When a handler returns `Flow<T>`, the server sends each element as it becomes available. To set the format in the handler, return a `ResponseEntity<Flow<T>>` with a `Content-Type`. For example, `application/x-ndjson` sends one JSON value per line even if the client requests a JSON array. With `application/json` or `application/vnd.example+json`, the server writes a JSON array. For pre-encoded bytes such as a PDF, use `Flow<ByteArray>` with `application/pdf` to send the bytes unchanged. If the format is fixed, you can use [`@Produces`](./formats) instead of the header. A stream of objects cannot be sent as XML or CSV.
+When a handler returns `Flow<T>`, the server sends each element as it becomes available. Use [`@Produces`](./formats) for a fixed format. To choose a format per response, set `Content-Type` on `ResponseEntity<Flow<T>>`. This header takes precedence over `@Produces` and the request's `Accept` header.
 
-Without a response `Content-Type` or `@Produces`, a stream of `ServerSentEvent` uses SSE. For other streams, the server selects the supported media type listed in `Accept` with the highest `q` value. It compares values greater than 0 and at most 1. Omitting `q` gives a weight of 1. The first match wins a tie. The server adds `Accept` to `Vary` unless an existing value already covers it, such as `Vary: *`. A `304 Not Modified` response without a body from the same handler gets the same `Vary`.
+Use `application/json` or `application/vnd.example+json` for a JSON array. To send encoded bytes unchanged, return a `Flow<ByteArray>` with the file's media type, such as `application/pdf`. Object streams do not support XML or CSV.
+
+Without `Content-Type` or `@Produces`, the server sends `Flow<ServerSentEvent<T>>` as SSE. For other streams it uses `Accept` to choose a format from this table.
 
 | Requested format | Body |
 |---|---|
@@ -18,7 +20,11 @@ Without a response `Content-Type` or `@Produces`, a stream of `ServerSentEvent` 
 | `text/plain` for `Flow<String>` | Original text |
 | `application/octet-stream` for `Flow<ByteArray>` | Original bytes |
 
-The server compares the `q` values in `Accept`, including wildcards such as `*/*`. If formats tie under one wildcard, the default for the element type comes first. The server also uses the default if `Accept` is absent or no listed format qualifies. For example, with only `Accept: */*`, it sends strings as text, byte arrays as raw bytes, and ordinary objects as a JSON array. The server encodes strings in the `charset` of the `Content-Type`, or in UTF-8 if it has no `charset`.
+For each format, the most specific matching `Accept` entry sets its `q` value (default 1). The highest value above 0 and at most 1 wins. Ties follow the order in `Accept`.
+
+If formats tie under one wildcard, such as `*/*`, the element type's default wins. The same default applies when `Accept` is missing or no format qualifies. Strings default to text, byte arrays to raw bytes, and other objects to JSON arrays. Text uses the `charset` in `Content-Type` or UTF-8 if omitted.
+
+When the server uses `Accept`, it adds `Accept` to `Vary`, including on `304 Not Modified` responses from the same handler. It leaves `Vary: *` unchanged.
 
 For JSON streams, declare the element type and [generate serializers](./json) for DTOs such as `Order` and `Price`.
 
@@ -35,7 +41,7 @@ Create an event with `ServerSentEvent(data, event, id, retry, comment)`. The ser
 
 - If the client reads slowly enough to fill the write buffer, the server pauses `Flow` collection.
 - If the client disconnects, the server cancels collection.
-- The server sends the status code and headers before it collects the `Flow`. If collection throws an exception, the server closes the HTTP/1.1 connection or the affected HTTP/2 stream. To report a lookup or validation failure as an HTTP error, finish that work before returning the `Flow`.
+- The server sends the status code and headers before it collects the `Flow`. If collection fails, the server closes the HTTP/1.1 connection or resets the affected HTTP/2 or HTTP/3 stream. On HTTP/3, `H3_INTERNAL_ERROR` tells the client the response was interrupted. To report a lookup or validation failure as an HTTP error, finish that work before returning the `Flow`.
 - Return `ResponseEntity<Flow<T>>` to set the status and headers.
 
 Use `HttpResponse.stream(chunks, contentType)` to send byte chunks directly. If you set `Content-Length`, the stream must produce exactly that many bytes. A mismatch aborts the transfer.

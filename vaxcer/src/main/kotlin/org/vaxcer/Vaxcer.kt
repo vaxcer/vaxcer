@@ -315,6 +315,8 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             ssl = server.ssl.toConfig(),
             http2 = server.http2.enabled,
             http2MaxConcurrentStreams = server.http2.maxConcurrentStreams,
+            http3 = server.http3.enabled,
+            http3MaxConcurrentStreams = server.http3.maxConcurrentStreams,
             compression = server.compression.toConfig(),
             webSocketMaxFrameSize = server.websocket.maxFrameSize.intBytes,
             webSocketMaxMessageSize = server.websocket.maxMessageSize.intBytes,

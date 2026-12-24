@@ -120,13 +120,20 @@ If the handler fails, the consumer pauses that partition for `vaxcer.data.kafka.
 
 If the partition is revoked during a retry, its new owner resumes at the stored position. The same record can be processed again if the process stops or a rebalance occurs just after processing. Use a deduplication key for external operations such as payments.
 
-The consumer reconnects after a network failure, a topic metadata timeout, or a rebalance during a commit. If Kafka rejects the topic name for a running subscription (`InvalidTopicException`), the consumer stops that subscription and logs the error. Authentication or authorization errors, unrecoverable offsets, and unsupported broker versions also stop the subscription. So does a JVM failure such as `OutOfMemoryError` or `InternalError` in a handler. Its record is not committed. Correct the cause and restart the application.
+The consumer reconnects after a network failure, a topic metadata timeout, or a rebalance during a commit.
+
+The consumer logs the error and stops the affected subscription in these cases. Fix the cause and restart the app.
+
+- Kafka rejects the topic name (`InvalidTopicException`).
+- Authentication or authorization fails.
+- An offset is unrecoverable or the broker version is unsupported.
+- A JVM failure such as `OutOfMemoryError` or `InternalError` occurs in the handler. The current record remains uncommitted.
 
 When a rebalance revokes a partition with an active handler, the consumer cancels the handler. At shutdown, it waits up to `shutdown-timeout` for the active handler to finish, then requests cancellation and waits for cleanup. Long-running handlers must respond to coroutine cancellation.
 
 ### Observe a stopped subscription {#subscription-stopped}
 
-Register an `org.vaxcer.messaging.SubscriptionStoppedObserver` Vaxel to receive `stopped(group, destination, cause)` once when a running Kafka subscription stops retrying. The callback includes failures before the first record. Use it to alert an operator or update your application's readiness. Normal shutdown and temporary reconnects do not trigger this callback. Other subscriptions continue running.
+Register an `org.vaxcer.messaging.SubscriptionStoppedObserver` Vaxel. When a Kafka subscription stops retrying, Vaxcer calls `stopped(group, destination, cause)` once, even if the subscription received no records. Normal shutdown and temporary reconnects skip the callback. Other subscriptions keep running.
 
 ### Record metadata and subscription lag
 

@@ -42,7 +42,7 @@ class TelemetryConfiguration {
 
 ## 클라이언트 span
 
-기본 `WebClient`와 이를 쓰는 `@HttpClient` 프록시는 호출마다 `CLIENT` span을 만들고 `traceparent` 헤더를 붙입니다. `url.full`에는 사용자 정보, 쿼리 문자열, 프래그먼트를 제외한 URL을 기록합니다. 경로의 퍼센트 인코딩은 그대로 유지합니다. 응답 상태가 400 이상이면 span 상태를 `ERROR`로 지정합니다.
+기본 `WebClient`와 이를 사용하는 `@HttpClient` 프록시는 호출마다 `CLIENT` span을 만들고 `traceparent` 헤더를 추가합니다. `url.full`에서 사용자 정보, 쿼리 문자열, 프래그먼트를 빼고 경로의 퍼센트 인코딩은 유지합니다. 응답 코드가 400 이상이면 span 상태를 `ERROR`로 설정합니다.
 
 ## 예외 기록
 

@@ -1,5 +1,5 @@
 ---
-description: Netty 전송 방식, 연결 타임아웃, HTTPS, HTTP/2, 응답 압축, 리버스 프록시, 액세스 로그, 정상 종료
+description: Netty 전송 방식, 연결 타임아웃, HTTPS, HTTP/2, HTTP/3, 응답 압축, 리버스 프록시, 액세스 로그, 정상 종료
 ---
 
 # 서버 운영
@@ -44,30 +44,30 @@ dependencies {
 
 ## 서버 전체의 동시 요청 수 제한 {#concurrency}
 
-DB나 외부 API가 느려질 때 처리 중인 요청이 계속 쌓이면 `application.toml`에서 서버 전체의 동시 요청 수를 제한하세요.
+서버 전체의 동시 요청 수는 기본으로 제한하지 않습니다. 제한하려면 `application.toml`에 양의 정수를 지정하세요.
 
 ```toml
 [vaxcer.server]
 max-concurrent-requests = 1000
 ```
 
-HTTP/1.1과 HTTP/2의 모든 연결이 이 한도를 공유합니다. 서버는 필터를 실행하기 전에 한도를 확인합니다. 이미 1,000건을 처리 중이면 새 요청을 즉시 거절합니다. HTTP/1.1 파이프라인에서는 응답 순서를 지키기 위해 앞선 응답이 끝난 뒤 503을 보냅니다.
+HTTP/1.1, HTTP/2, HTTP/3가 한도를 공유합니다. 위 설정에서는 요청 1,000건을 처리 중이면 새 요청에 필터를 실행하지 않고 503을 반환합니다. HTTP/1.1 파이프라인에서는 앞선 응답을 보낸 뒤 503을 보냅니다.
 
-마지막 쓰기가 끝나거나 연결이 끊기면 다음 요청을 받을 수 있습니다. SSE도 스트림이 열려 있는 동안 한 자리를 사용합니다. 상태 확인과 메트릭 수집 요청도 같은 한도를 적용받습니다.
-
-기본값은 무제한입니다. 설정할 때는 양의 정수를 사용하세요. 클라이언트별 요청 횟수는 [요청 제한](./rate-limiting)에서 설정하세요.
+마지막 쓰기가 끝나거나 연결이 끊길 때까지 요청을 셉니다. 열린 SSE 스트림, 상태 확인 요청, 메트릭 수집 요청도 포함합니다. 클라이언트별로 요청 횟수를 제한하려면 [요청 제한](./rate-limiting)을 설정하세요.
 
 ## 타임아웃
 
-HTTP/1.1에서는 기본으로 유휴 연결과 요청을 읽는 시간에 제한을 둡니다. HTTP/2에서는 열린 스트림이 없는 연결에 유휴 시간 제한을 적용합니다.
+서버에서 제한을 끄려면 해당 키에 `0s`를 지정하세요.
 
 | 키 | 기본값 | 동작 |
 |---|---|---|
-| `idle-timeout` | `60s` | 처리 중인 요청이 없고 송수신도 없는 연결을 닫습니다. 실행 중인 핸들러나 응답 스트림이 있으면 닫지 않습니다. |
-| `request-read-timeout`{#request-read-timeout} | `30s` | HTTP/1.1 요청 헤더와 버퍼링하는 본문을 읽는 제한 시간입니다. 보통 요청의 첫 바이트를 받으면 시작합니다. HTTP/2 스트림에는 적용하지 않습니다. |
-| `request-timeout` | `0s` (끔) | 핸들러가 이 시간 안에 응답을 만들지 못하면 핸들러를 취소하고 503으로 응답합니다. |
-| `response-write-timeout` | `0s` (끔) | 스트리밍 응답을 쓰는 도중 전송이 이 시간 동안 진행되지 않으면 Flow 수집을 취소하고 HTTP/1.1 연결 또는 해당 HTTP/2 스트림을 닫습니다. |
-| `body-read-timeout` | `30s` | 이 시간 동안 다음 본문 데이터가 오지 않으면 본문을 읽는 코드에서 408 예외가 발생합니다. 서버는 HTTP/1.1 연결 또는 해당 HTTP/2 스트림을 닫습니다. |
+| `idle-timeout` | `60s` | HTTP/1.1과 HTTP/2에서는 처리 중인 요청과 송수신이 없으면 연결을 닫습니다. HTTP/3에서는 QUIC 유휴 시간을 협상합니다. 열린 스트림이 있어도 패킷을 주고받지 않으면 연결이 닫힐 수 있습니다. |
+| `request-read-timeout`{#request-read-timeout} | `30s` | HTTP/1.1에서만 요청 헤더와 버퍼링할 본문을 읽는 시간을 제한합니다. 보통 첫 바이트를 받으면 시작합니다. |
+| `request-timeout` | `0s` | 필터와 핸들러가 `HttpResponse`를 반환하기까지의 시간입니다. 초과하면 코루틴을 취소하고 503을 보냅니다. |
+| `response-write-timeout` | `0s` | 스트리밍 응답을 쓰다가 이 시간 동안 전송이 멈추면 Flow 수집을 취소합니다. |
+| `body-read-timeout` | `30s` | 스트리밍 본문 수신 여부를 확인하는 주기입니다. 한 주기 동안 데이터가 오지 않으면 본문을 읽는 코드에서 408 예외가 발생합니다. |
+
+`body-read-timeout`이나 `response-write-timeout`을 초과하면 HTTP/1.1에서는 연결을 닫습니다. HTTP/2와 HTTP/3에서는 해당 스트림만 닫습니다. HTTP/3 응답을 쓰다가 시간이 초과되면 서버는 `H3_INTERNAL_ERROR`로 스트림을 재설정합니다.
 
 ```toml
 [vaxcer.server]
@@ -78,14 +78,11 @@ request-timeout = "10s"
 response-write-timeout = "30s"
 ```
 
-`0s`를 지정하면 해당 제한을 끕니다.
-
-- 스트리밍 라우트는 요청 헤더가 도착하면 `request-read-timeout` 타이머를 멈추고 본문에 `body-read-timeout`을 적용합니다. 이 타이머는 데이터가 오지 않는 시간만 잽니다. 핸들러가 본문을 천천히 읽어 서버가 소켓 읽기를 멈춘 시간은 세지 않습니다.
-- HTTP/1.1에서 한 번의 읽기로 이전 요청의 끝과 다음 요청 헤더의 일부만 받으면, 데이터를 더 받을 때 다음 요청의 `request-read-timeout`이 시작됩니다. 그전에는 연결이 유휴 상태일 때 `idle-timeout`으로 닫힐 수 있습니다. 같은 읽기에서 다음 헤더까지 모두 받았다면 버퍼링하는 본문에도 즉시 `request-read-timeout`이 적용됩니다.
-- `request-timeout`은 필터 체인에 진입해 `HttpResponse`를 받을 때까지 잽니다. 그 뒤 응답 스트림을 보내는 시간은 포함하지 않습니다.
-- `response-write-timeout`은 전송할 데이터가 있을 때만 적용합니다. 쓰기가 진행되면 시간을 다시 잽니다. 전송을 마친 SSE가 다음 이벤트를 기다리는 동안에는 적용하지 않습니다.
-- 쓰기 타임아웃을 켜면 서버는 스트림 본문을 최대 16KiB씩 나눠 씁니다. HTTP/2에서 전송 진행 상황을 청크 단위로만 알 수 있다면 느린 클라이언트가 한 청크를 받는 데 걸리는 시간보다 길게 설정하세요.
-- `request-timeout`은 코루틴을 취소합니다. `@Blocking` 핸들러의 블로킹 호출은 취소에 반응하지 않으므로, 호출이 끝난 뒤에 503이 나갑니다.
+- 스트리밍 라우트에서는 헤더를 읽고 나면 `request-read-timeout`을 멈춥니다. 서버는 `body-read-timeout`마다 한 번씩 본문 수신 여부를 확인합니다. 마지막 데이터를 받은 뒤 시간 초과를 감지하기까지 최대 두 주기가 걸립니다. 서버가 백프레셔로 읽기를 멈춘 시간은 제외합니다.
+- HTTP/1.1에서 이전 요청의 끝과 다음 요청의 헤더 일부를 한 번에 읽으면 다음 데이터가 올 때 `request-read-timeout`을 시작합니다. 그전에는 `idle-timeout`으로 유휴 연결을 닫을 수 있습니다. 다음 헤더까지 모두 읽었다면 버퍼링할 본문에 바로 `request-read-timeout`을 적용합니다.
+- `request-timeout`에는 응답 스트림을 보내는 시간이 포함되지 않습니다. `@Blocking` 핸들러의 호출이 취소에 응답하지 않으면 서버는 호출이 끝난 뒤 503을 보냅니다.
+- `response-write-timeout`은 전송이 진행될 때마다 다시 시작합니다. SSE에서 다음 이벤트를 기다리는 동안에는 적용하지 않습니다.
+- 쓰기 타임아웃을 켜면 서버는 본문을 최대 16KiB씩 나눠 씁니다. HTTP/2나 HTTP/3에서 청크를 다 보내야 진행 여부를 알 수 있다면 느린 클라이언트가 한 청크를 받는 시간보다 길게 설정하세요.
 
 ## HTTPS
 
@@ -125,12 +122,57 @@ enabled = true
 - HTTPS 없이 켜면 평문 HTTP/2(h2c)를 받습니다. 클라이언트는 사전 지식(prior knowledge)으로 바로 HTTP/2를 쓰거나 `Upgrade: h2c`로 전환할 수 있습니다. HTTP/1.1 요청도 그대로 처리합니다.
 - 연결 하나에서 클라이언트가 동시에 열 수 있는 스트림은 `max-concurrent-streams`(기본 100)개입니다. 서버는 이 값을 `SETTINGS`로 알리고, 클라이언트가 확인하기 전부터 한도를 넘는 스트림을 `REFUSED_STREAM`으로 거절합니다.
 
-HTTP/2 요청도 HTTP/1.1과 같은 필터, 핸들러, 오류 처리를 거칩니다. [WebSocket](./websocket)은 HTTP/1.1 연결에서만 동작합니다. 확인하려면 다음 명령을 실행하세요.
+HTTP/2 요청도 HTTP/1.1과 같은 필터, 핸들러, 오류 처리를 거칩니다. [WebSocket](./websocket)은 HTTP/1.1 연결에서만 동작합니다. 다음 명령으로 h2c 연결을 확인하세요.
 
 ```console
 $ curl -s -o /dev/null -w "%{http_version}\n" --http2-prior-knowledge http://localhost:8080/health/live
 2
 ```
+
+## HTTP/3 {#http3}
+
+HTTP/3는 기본으로 꺼져 있습니다. 먼저 [HTTPS](#https)를 설정하세요. HTTP/3도 같은 PEM 파일이나 키 저장소를 사용합니다. `ssl.protocols`를 변경했다면 `TLSv1.3`이 포함돼 있는지 확인하세요. HTTP/2는 별도로 설정합니다.
+
+Gradle에 Netty HTTP/3 코덱을 추가하세요.
+
+```kotlin
+dependencies {
+    runtimeOnly("io.netty:netty-codec-http3:4.2.22.Final")
+}
+```
+
+`application.toml`에서 HTTP/3를 켜세요. `max-concurrent-streams`는 QUIC 연결당 동시 요청 스트림 수를 제한합니다.
+
+```toml
+[vaxcer.server.http3]
+enabled = true
+max-concurrent-streams = 100
+```
+
+방화벽과 로드 밸런서에서 HTTPS와 같은 주소와 포트 번호로 UDP 트래픽을 허용하세요. `port = 0`이면 TCP에 할당된 포트 번호를 사용합니다. 서버가 UDP 포트를 열거나 QUIC 라이브러리를 불러오지 못하면 시작에 실패합니다.
+
+서버는 모든 HTTP/3 연결을 UDP 소켓의 이벤트 루프 하나에서 처리합니다. `vaxcer.server.io-threads`를 늘려도 HTTP/3 핸들러는 기본적으로 이 이벤트 루프에서 실행됩니다. 블로킹 호출이 있는 핸들러에는 [`@Blocking`](./execution-model)을 붙여 워커 풀에서 실행하세요.
+
+서버는 HTTP/1.1과 HTTP/2의 최종 응답에 HTTP/3 포트를 알립니다. 예를 들어 포트가 8080이면 `Alt-Svc: h3=":8080"`을 보냅니다. 앱이 지정한 `Alt-Svc`는 덮어쓰지 않습니다. HTTP/3에도 같은 필터, 컨트롤러, 오류 처리와 메트릭을 적용합니다.
+
+`curl --version`에 `HTTP3`가 표시되고 인증서가 `localhost`에 유효하면 다음 명령으로 연결을 확인하세요.
+
+```console
+$ curl --http3-only -sS -o /dev/null -w "%{http_version}\n" https://localhost:8080/health/live
+3
+```
+
+### QUIC 네이티브 라이브러리
+
+Netty HTTP/3 코덱은 다음 플랫폼용 `netty-codec-native-quic`을 함께 설치합니다. NIO를 써도 배포 대상에 맞는 라이브러리는 남겨 두세요.
+
+| 운영체제 | x86_64 | ARM64 |
+|---|---|---|
+| Linux | `linux-x86_64` | `linux-aarch_64` |
+| macOS | `osx-x86_64` | `osx-aarch_64` |
+| Windows | `windows-x86_64` | 제공하지 않음 |
+
+기본 [네이티브 이미지](./native-image) 검사에서는 HTTP/3를 끕니다. 배포할 이미지에서 위 명령으로 연결을 확인하세요.
 
 ## 응답 압축
 
@@ -144,13 +186,16 @@ min-response-size = "1KB"
 
 `text/event-stream`은 기본 목록에 없습니다. 압축하면 이벤트 전달이 늦어질 수 있기 때문입니다. 핸들러가 `Content-Encoding`을 이미 지정한 응답과 `Content-Range`가 있는 부분 응답은 압축하지 않습니다. 응답에 강한 `ETag`가 있으면 압축할 때 약한 태그(`W/"..."`)로 바꿉니다.
 
-목록에 있는 media type의 응답에는 `Vary: Accept-Encoding`을 붙입니다. 그 응답을 압축하지 않을 때도 붙입니다. 클라이언트가 압축을 받지 않는 경우, 본문이 `min-response-size`보다 작은 경우, 부분 응답, 304 응답, HEAD 응답이 여기에 해당합니다. 그래서 CDN 같은 공유 캐시가 압축 본문을 해석하지 못하는 클라이언트에게 압축된 응답을 보내지 않습니다. `Content-Type`이 없는 304·206 응답과 `multipart/byteranges` 206 응답에도 붙입니다. 이런 응답만으로는 전체 표현의 media type을 알 수 없기 때문입니다.
+공유 캐시가 클라이언트의 압축 지원 여부를 구분할 수 있도록 서버는 압축 대상 형식의 응답에 `Vary: Accept-Encoding`을 붙입니다. 실제로 압축하지 않은 작은 본문, 부분 응답, 304, HEAD 응답도 포함합니다. 원본 형식을 알 수 없는 다음 응답에도 붙입니다.
 
-핸들러가 `Accept-Encoding`을 보고 인코딩을 골라 `Content-Encoding`을 직접 지정하면, 서버는 그 응답에 `Vary`를 붙이지 않습니다. 이때는 핸들러에서 `Vary: Accept-Encoding`도 직접 추가하세요.
+- `Content-Type`이 없는 304 또는 206 응답
+- `multipart/byteranges` 형식의 206 응답
+
+핸들러가 `Accept-Encoding`에 따라 `Content-Encoding`을 직접 설정하면 `Vary: Accept-Encoding`도 직접 추가하세요.
 
 ## 리버스 프록시 뒤에서 실행하기
 
-로드 밸런서나 nginx 뒤에서는 서버가 보는 연결 주소가 프록시 주소입니다. 원래 클라이언트 주소와 scheme을 쓰려면 forwarded 헤더 처리를 켜세요.
+로드 밸런서나 nginx 뒤에서 원래 클라이언트 주소와 요청의 스킴, 호스트를 확인하려면 프록시 헤더를 읽도록 설정하세요.
 
 ```toml
 [vaxcer.server.forwarded-headers]
@@ -158,13 +203,13 @@ enabled = true
 trusted-proxies = ["10.0.0.0/8"]
 ```
 
-켜면 `request.remoteAddress`, `request.scheme`, `request.host`가 `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Port` 헤더의 값을 따릅니다. 프록시가 `Forwarded`(RFC 7239) 헤더를 보낸다면 `use-forwarded = true`를 설정하세요. 이때 서버는 `Forwarded`만 읽습니다.
+서버는 기본으로 `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Forwarded-Port`에서 `request.remoteAddress`, `request.scheme`, `request.host`를 정합니다. 프록시가 `Forwarded`(RFC 7239)를 설정한다면 `use-forwarded = true`로 이 헤더만 읽을 수 있습니다.
 
-- 연결이 `trusted-proxies`에 있는 주소에서 왔을 때만 헤더를 읽습니다. 기본값은 루프백, 링크 로컬, 사설 네트워크 대역입니다.
-- 주소 목록을 프록시 쪽에서부터 거슬러 읽고, 신뢰하지 않는 첫 주소를 클라이언트 주소로 씁니다. 클라이언트가 `X-Forwarded-For`에 임의 값을 넣어도 프록시가 덧붙인 값이 이깁니다.
-- scheme은 `http`와 `https`만 받고, 호스트 이름에 허용하지 않는 문자가 있으면 무시합니다.
+- 서버는 `trusted-proxies`에 등록한 주소에서 온 연결만 신뢰합니다. 기본값은 루프백, 링크 로컬, 사설 네트워크 대역입니다.
+- 가장 가까운 프록시부터 주소 목록을 거슬러 올라가며 신뢰하지 않는 첫 주소를 클라이언트 주소로 씁니다.
+- 스킴은 `http`와 `https`만 허용합니다. 호스트 이름에 허용하지 않는 문자가 있으면 해당 값을 무시합니다.
 
-서버가 읽는 헤더를 프록시가 덮어쓰거나 덧붙이도록 설정하세요. 프록시가 관리하지 않는 헤더는 클라이언트가 보낸 값이 그대로 전달될 수 있습니다. 예를 들어 `X-Forwarded-For`만 설정하는 프록시 뒤에서 `use-forwarded = true`를 켜면 클라이언트가 `Forwarded`로 자기 주소를 속일 수 있습니다. 프록시를 거치지 않고 서버에 직접 닿는 경로가 있다면 `trusted-proxies`를 프록시 주소로 좁히세요.
+서버가 읽는 헤더는 프록시가 덮어쓰거나 값을 덧붙여야 합니다. 예를 들어 프록시가 `X-Forwarded-For`만 설정하는데 `use-forwarded = true`를 켜면 클라이언트가 `Forwarded`로 주소를 속일 수 있습니다. 서버에 직접 연결할 수 있는 환경에서는 `trusted-proxies`를 프록시 주소로 한정하세요.
 
 ## 액세스 로그
 
@@ -179,7 +224,9 @@ enabled = true
 203.0.113.7 "GET /orders/42" 200 512 3ms
 ```
 
-순서대로 클라이언트 주소, 메서드, 경로, 상태 코드, 본문 바이트 수, 처리 시간입니다. 쿼리 문자열에는 토큰 같은 비밀이 들어 있을 수 있어서 기록하지 않습니다. 스트리밍 응답은 스트림이 끝날 때 기록하고, 전송이 중단되면 줄 끝에 `incomplete`를 붙입니다. forwarded 헤더 처리를 켜면 클라이언트 주소는 원래 클라이언트의 주소입니다.
+필드는 클라이언트 주소, 메서드, 경로, 상태 코드, 본문 바이트 수, 처리 시간 순입니다. 신뢰하는 프록시가 클라이언트 주소를 전달하도록 설정했다면 그 주소를 기록합니다. 토큰이 포함될 수 있는 쿼리 문자열은 기록하지 않습니다.
+
+스트리밍 응답은 전송이 끝날 때 기록합니다. 전송이 중단되면 줄 끝에 `incomplete`를 붙입니다.
 
 액세스 로그를 별도 파일로 보내려면 로깅 설정에서 `org.vaxcer.access` 로거를 다른 appender에 연결하세요. 로그 패턴에 `%X{requestId}`를 넣으면 요청 ID도 함께 남습니다.
 
@@ -200,9 +247,10 @@ shutdown-grace-period = "30s"  # Default 10s
 1. `/health`와 `/health/ready`는 503 `{"status":"OUT_OF_SERVICE"}`를 반환합니다. `/health/live` 핸들러에 도달한 요청은 계속 200을 받습니다. [헬스 체크](./health)
 2. 새 연결을 받지 않습니다.
 3. 열린 연결에 종료를 알립니다.
-   - HTTP/1.1: 처리 중인 요청이 없는 연결은 바로 닫습니다. 요청을 처리 중인 연결은 응답에 `Connection: close`를 붙이고, 응답을 보낸 뒤 닫습니다.
-   - HTTP/2: `GOAWAY`를 보내 새 스트림을 막습니다. 진행 중인 스트림이 끝나면 연결을 닫습니다.
-   - WebSocket: 1001(Going Away)로 세션을 닫습니다.
+   - HTTP/1.1에서는 유휴 연결을 바로 닫습니다. 처리 중인 요청이 있으면 응답에 `Connection: close`를 붙여 보낸 뒤 연결을 닫습니다.
+   - HTTP/2에서는 `GOAWAY`를 보내고 진행 중인 스트림이 끝나면 연결을 닫습니다.
+   - HTTP/3에서는 `GOAWAY`를 보내고 새 요청 스트림을 거절합니다. 응답을 재전송할 수 있도록 기존 QUIC 연결이 모두 닫히거나 종료 유예 시간이 끝날 때까지 UDP 소켓을 열어 둡니다.
+   - WebSocket 세션은 1001(Going Away)로 닫습니다.
 4. 처리 중인 요청을 `shutdown-grace-period`까지 기다립니다. 시간이 지나면 남은 요청을 취소하고 연결을 닫습니다.
 5. 실행 중인 [커밋 후 리스너](./di#after-commit)를 `vaxcer.events.after-commit.shutdown-timeout`까지 기다립니다. 시간이 지나면 남은 리스너를 취소하고 이벤트 루프를 닫습니다. 이 시간은 `shutdown-grace-period`와 별도이므로 Kubernetes 종료 유예 시간을 정할 때 함께 더하세요.
 

@@ -120,13 +120,20 @@ class OrderListener(private val orders: Orders) : MessageSubscription {
 
 재시도 중 파티션을 반납하면 새 소유자가 저장된 위치에서 재개합니다. 처리 직후 프로세스가 종료되거나 파티션이 재할당되면 같은 레코드를 다시 처리할 수 있습니다. 결제처럼 중복 실행을 막아야 하는 외부 작업에는 중복을 판별할 키를 사용하세요.
 
-네트워크 장애, 토픽 메타데이터 조회 시간 초과, 커밋 중 재할당이 발생하면 소비자가 다시 연결합니다. 실행 중인 구독에서 Kafka가 토픽 이름을 거부하면(`InvalidTopicException`) 소비자는 해당 구독을 중지하고 오류를 기록합니다. 인증·인가 오류, 복구할 수 없는 오프셋, 지원하지 않는 브로커 버전도 구독을 중단시킵니다. 핸들러에서 `OutOfMemoryError`나 `InternalError` 같은 JVM 장애가 발생해도 레코드를 커밋하지 않고 구독을 중단합니다. 원인을 바로잡은 뒤 앱을 다시 시작하세요.
+네트워크 장애, 토픽 메타데이터 조회 시간 초과, 커밋 중 재할당이 발생하면 소비자가 다시 연결합니다.
+
+다음 경우에는 소비자가 오류를 기록하고 해당 구독을 중단합니다. 원인을 해결한 뒤 앱을 다시 시작하세요.
+
+- Kafka가 토픽 이름을 거부합니다(`InvalidTopicException`).
+- 인증이나 인가에 실패합니다.
+- 오프셋을 복구할 수 없거나 브로커 버전을 지원하지 않습니다.
+- 핸들러에서 `OutOfMemoryError`나 `InternalError` 같은 JVM 장애가 발생합니다. 이때 처리 중이던 레코드는 커밋하지 않습니다.
 
 재할당으로 처리 중인 파티션을 반납하면 핸들러를 취소합니다. 앱 종료 시에는 진행 중인 핸들러가 `shutdown-timeout` 동안 완료되기를 기다립니다. 이 시간이 지나면 취소하고 정리를 기다립니다. 오래 실행하는 핸들러는 코루틴 취소에 응답해야 합니다.
 
 ### 구독 중단 알림 {#subscription-stopped}
 
-`org.vaxcer.messaging.SubscriptionStoppedObserver`를 Vaxel로 등록하면 실행 중인 Kafka 구독이 재시도를 끝내고 중단될 때 `stopped(group, destination, cause)`를 한 번 호출합니다. 첫 레코드를 받기 전의 실패도 전달합니다. 이 콜백에서 운영자에게 알림을 보내거나 앱의 준비 상태를 갱신할 수 있습니다. 정상 종료와 일시적인 재연결은 콜백을 호출하지 않습니다. 다른 구독은 계속 실행됩니다.
+`org.vaxcer.messaging.SubscriptionStoppedObserver`를 Vaxel로 등록하세요. Kafka 구독이 재시도를 멈추고 중단되면 첫 레코드를 받기 전이라도 `stopped(group, destination, cause)`를 한 번 호출합니다. 정상 종료나 일시적인 재연결 때는 호출하지 않습니다. 다른 구독은 계속 실행됩니다.
 
 ### 레코드 정보와 구독 지연
 

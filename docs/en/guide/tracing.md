@@ -42,7 +42,7 @@ For a streaming response, the span ends when the stream ends. The query string i
 
 ## Client spans
 
-The default `WebClient`, and the `@HttpClient` proxies that use it, create a `CLIENT` span for each call and add a `traceparent` header. `url.full` omits user information, the query string, and the fragment. It preserves percent encoding in the path. A response status of 400 or higher sets the span status to `ERROR`.
+The default `WebClient` and its `@HttpClient` proxies create a `CLIENT` span and add a `traceparent` header for each call. `url.full` preserves the percent-encoded path but omits user information, the query, and the fragment. A status code of 400 or higher sets the span status to `ERROR`.
 
 ## Exception events
 

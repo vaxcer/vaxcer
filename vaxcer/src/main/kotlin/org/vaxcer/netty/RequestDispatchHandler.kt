@@ -65,6 +65,7 @@ internal class RequestDispatchHandler(
     private val runtime: ServerRuntime,
     private val observer: HttpExchangeObserver?,
     private val config: ServerConfig,
+    private val quicPeer: InetSocketAddress? = null,
 ) : ChannelInboundHandlerAdapter() {
 
     private var inFlight: Job? = null
@@ -80,6 +81,11 @@ internal class RequestDispatchHandler(
     private var draining = false
 
     override fun handlerAdded(ctx: ChannelHandlerContext) {
+        if (quicPeer != null) {
+            remoteAddress = quicPeer.address.hostAddress
+            scheme = "https"
+            return
+        }
         // An HTTP/2 stream channel belongs to the connection channel that holds the socket and TLS state.
         val connection = (ctx.channel() as? Http2StreamChannel)?.parent() ?: ctx.channel()
         remoteAddress = (connection.remoteAddress() as? InetSocketAddress)?.address?.hostAddress
@@ -239,7 +245,7 @@ internal class RequestDispatchHandler(
 
     /**
      * Hands the connection to [WebSocketUpgrade] and leaves the pipeline.
-     * HTTP/2 streams and requests that are not valid upgrades receive 400.
+     * Only HTTP/1.1 connections can upgrade.
      */
     private fun upgrade(
         ctx: ChannelHandlerContext,
@@ -252,7 +258,7 @@ internal class RequestDispatchHandler(
     ) {
         val channel = ctx.channel()
         if (!channel.isActive) return
-        if (channel is Http2StreamChannel || request.method != HttpMethod.GET || !isWebSocketUpgrade(request)) {
+        if (quicPeer != null || channel is Http2StreamChannel || request.method != HttpMethod.GET || !isWebSocketUpgrade(request)) {
             exchange?.status = HttpStatus.BAD_REQUEST.code
             respond(ctx, HttpResponse.text("A WebSocket upgrade requires an HTTP/1.1 GET request with Upgrade: websocket", HttpStatus.BAD_REQUEST), request.protocolVersion, keepAlive, head = false, body = null)
             return
@@ -361,7 +367,7 @@ internal class RequestDispatchHandler(
         if (config.responseWriteTimeout.isPositive()) {
             writeTimeout = StreamWriteTimeout(ctx, config.responseWriteTimeout.inWholeNanoseconds) {
                 runtime.observe { responseWriteTimedOut() }
-                // This is the stream channel for HTTP/2. Leave its parent and sibling streams open.
+                // On HTTP/2 and HTTP/3, leave the parent connection and sibling streams open.
                 inFlight?.cancel(CancellationException("Response write timed out"))
                 ctx.close()
             }

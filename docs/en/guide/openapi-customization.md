@@ -4,13 +4,13 @@ description: Document OpenAPI responses with annotations, reference shared schem
 
 # Customize a generated OpenAPI document
 
-Use controller annotations to add descriptions and response examples to a document that Vaxcer generates from routes. Register an `OpenApiDocumentCustomizer` to define schemas or edit fields across the document. First, [enable OpenAPI document generation](./openapi) in your application.
+[Enable OpenAPI document generation](./openapi), then use controller annotations to add descriptions and response examples. Register an `OpenApiDocumentCustomizer` to define schemas or edit fields across the document.
 
 If the application serves an existing contract with `vaxcer.openapi.source`, edit the JSON file directly.
 
 ## Add descriptions and examples to a controller {#annotations}
 
-Use annotations from `org.vaxcer.openapi` to document a controller. This example assumes the application provides an `OrderService` with `get(id)` and `save(order)` methods.
+The example uses annotations from `org.vaxcer.openapi` and the `get(id)` and `save(order)` methods on `OrderService`.
 
 ```kotlin
 import kotlinx.serialization.Serializable
@@ -51,15 +51,19 @@ class OrderController(private val orders: OrderService) {
 | Annotation | Target | Document content |
 |---|---|---|
 | `@ApiOperation` | Controller function | `summary` and `description` describe the operation. `tags` replace the default tag, the controller name. `requestBodyRef` sets the schema reference for a JSON request body. |
-| `@ApiResponse` | Controller function | Replaces the generated response for the same status. Use `type` or `ref` for a JSON body schema, `content` for media types and named examples, and `headers` for response headers. Omit all body options to document a response without a body. For 1xx, 204, 205, and 304 responses, the document ignores the body options and keeps the description and headers. [Infer the body from the return type](#infer-return-type) |
+| `@ApiResponse` | Controller function | Replaces the response for that status. Set `type` or `ref` for a JSON schema, `content` for media types and named examples, and `headers` for headers. The body defaults to empty. [Infer the body from the return type](#infer-return-type) |
 | `@Schema` | Class, property, field, constructor parameter, handler parameter | A class contributes its `description`. Property examples appear in `examples`. Path, query, header, and cookie parameter examples appear in `example`. |
 | `@Deprecated` | Controller function | `deprecated: true` |
 
 Write `example` as a string. If the schema type is integer, number, or boolean, the value is converted to that type. If it cannot be converted, it stays a string. For a primary constructor property, use `@param:Schema`, `@property:Schema`, or `@field:Schema`.
 
-Use `@Schema(description = "...")` on a `@RequestBody` parameter to describe the whole request body. Each `ApiExample.value` contains one JSON value. For example, write a JSON string in Kotlin as `value = "\"missing\""`. If the example cannot be parsed as JSON, startup fails. An explicit `ApiContent` for `application/json` takes precedence over both `type` and `ref` on `@ApiResponse`.
+To describe the entire request body, add `@Schema(description = "...")` to the `@RequestBody` parameter.
 
-The example's `@ApiResponse` documents the 404 response. Configure the application's error handler to return `application/problem+json` and the documented body when it cannot find an order. [Exception handling](./errors)
+Set `ApiExample.value` to one JSON value. For a JSON string in Kotlin, use `value = "\"missing\""`. Invalid JSON prevents startup.
+
+For `application/json`, `ApiContent` takes precedence over `type` and `ref` on `@ApiResponse`. For 1xx, 204, 205, and 304 responses, the generator keeps only the description and headers.
+
+The example's `@ApiResponse` documents a 404. Configure the [error handler](./errors) to send the documented `application/problem+json` body when an order is missing.
 
 ## Add a response description and keep the inferred body {#infer-return-type}
 
@@ -74,7 +78,7 @@ fun list(): List<Order> = listOf(Order("A-1001", 3))
 The 200 response for `GET /orders` has the description `Order list`. In the `application/json` schema, `type` is `array` and `items.$ref` is `#/components/schemas/Order`.
 
 - The generator infers the body only if `status` matches the handler's response code and that code is in the 2xx range. The default is 200. If the handler uses `@ResponseStatus`, specify that code.
-- HEAD operations and 204 and 205 responses get no `content`. The description and headers remain.
+- The generator skips `content` inference for HEAD operations and for 204 and 205 responses. It keeps the description and headers.
 - The generator uses the media types in `@Produces` if present. If the handler returns `Unit`, the generator omits `content`.
 - If you specify a `type` other than `Unit::class`, a nonempty `ref`, or any `content` entry, the generator uses only the explicit body settings. It does not add inferred media types.
 

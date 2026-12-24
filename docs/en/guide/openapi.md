@@ -50,7 +50,7 @@ Vaxcer reads the file once during startup and checks that it contains a single J
 | `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@CookieValue`, and unannotated scalar parameters | Path parameters are always required. Other scalar parameters are required if they have no default and their type is non-nullable. |
 | `@RequestBody` | Objects use JSON, strings use plain text, and byte arrays use binary. A `Flow<T>` of objects uses NDJSON. With [`@Consumes`](./formats#request-body), the generator lists each declared media type with the request body schema. |
 | `@FormField` | A `multipart/form-data` schema if a field is a file, otherwise `application/x-www-form-urlencoded` |
-| Return type | Response schema. For `ResponseEntity<T>`, `Flow<T>`, and similar types, the schema uses `T`. `@ResponseStatus` sets the status code. HEAD operations and 1xx, 204, 205, and 304 responses have no body schema. |
+| Return type | The generator infers the response schema from `T` in `ResponseEntity<T>`, `Flow<T>`, and similar types. `@ResponseStatus` sets the status. The generator skips body inference for HEAD and for 1xx, 204, 205, and 304 responses. |
 | Data classes | `components.schemas` reflects `@SerialName`, `@Transient`, nullability, enums, and generic type arguments. |
 
 List and set parameters in the query or headers, and collection-valued form fields, are optional by default. For example, omitting `@RequestParam tags: List<String>` gives the handler an empty list. Adding `@Size(min = 1)` in the default validation group marks this parameter as required. For a nullable query parameter such as `List<String>?` that receives `null` when omitted, `@Size` alone leaves the parameter optional.
@@ -63,9 +63,9 @@ The generator reads default-group Jakarta Validation constraints on DTO properti
 
 In both 3.2 versions, `itemSchema` describes each item in an NDJSON request or response and each event in an SSE response. A route registered with `HttpMethod.QUERY` appears as `query`. A `CONNECT` route appears under `additionalOperations.CONNECT`.
 
-The generator infers response formats from the element type of a `Flow<T>`. For an ordinary stream it lists the default format, SSE, and NDJSON. For `Flow<ServerSentEvent<T>>` it lists only SSE. With [`@Produces`](./formats), it lists the declared media types. If the handler sets a fixed `Content-Type` on a `ResponseEntity`, specify the actual response format in [the `content` of `@ApiResponse`](./openapi-customization#annotations).
+For `Flow<T>`, the generator lists the element type's default format, SSE, and NDJSON. For `Flow<ServerSentEvent<T>>` it lists only SSE. [`@Produces`](./formats) limits the list to the declared types. If `ResponseEntity` sets a fixed `Content-Type`, document it with [`@ApiResponse` and `content`](./openapi-customization#annotations).
 
-A controller function gets the `operationId` `Controller.function` and a tag with the controller name. If several operations would share an ID, later ones get a number, such as `Controller.function_1`. The generator skips a number if the result is the ID of another function. A lambda route contributes only its path variables automatically.
+The generator uses the controller name as the tag and `Controller.function` as the `operationId`. For duplicate IDs it appends a number, starting with `Controller.function_1` and skipping IDs reserved for other functions. For lambda routes it infers only path variables.
 
 ## Customize the generated document
 
@@ -90,6 +90,8 @@ bearer-auth = true    # false leaves the scheme out even with the security modul
 
 ## Limitations
 
+- A HEAD operation can show `content` for an explicit `@ApiResponse` body or an automatic `@RateLimit` 429 response. The server sends no body.
+- `Flow<String>` and `Flow<ByteArray>` support JSON arrays with `Accept: application/json`, but the inferred list omits that format.
 - For a contract that targets both 3.1 and 3.2, use absolute URIs for external references that depend on the 3.2 `$self` base URI, or set them per version in the customizer. When preparing 3.1 output, Vaxcer can inline a reusable media type from the same document. An external media type reference leaves the media type without a schema.
 - The route-based generator uses reflection. In a native image, `vaxcer-web` provides reflection metadata for its settings classes and annotations, and [KSP](./ksp) generates metadata for controllers and their parameter and return types. Without KSP, register controller types yourself.
 - For a controller function with parameters, the document lists a 400 response alongside the normal response. Describe error body schemas with `@ApiResponse`.

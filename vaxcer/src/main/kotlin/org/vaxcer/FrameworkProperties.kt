@@ -49,11 +49,11 @@ internal data class ServerProperties(
     val transport: org.vaxcer.web.server.Transport = org.vaxcer.web.server.Transport.AUTO,
     /** Maximum streaming request body size (`@RequestBody body: Flow<...>`). Leave unset for no limit. */
     val maxStreamingContentLength: DataSize? = null,
-    /** Closes a connection with no request in progress and no traffic. "0s" disables the limit. */
+    /** Idle timeout for TCP connections without active requests and for QUIC negotiation. "0s" disables the server limit. */
     val idleTimeout: Duration = 60.seconds,
-    /** Closes a connection that does not deliver the request headers and buffered body in time. "0s" disables the limit. */
+    /** Closes an HTTP/1.1 connection that does not deliver the request headers and buffered body in time. "0s" disables the limit. */
     val requestReadTimeout: Duration = 30.seconds,
-    /** Closes a connection whose streaming request body delivers no data for this long. "0s" disables the limit. */
+    /** Closes the connection or stream if the request body delivers no data for this long. "0s" disables the limit. */
     val bodyReadTimeout: Duration = 30.seconds,
     val responseWriteTimeout: Duration = Duration.ZERO,
     val maxConcurrentRequests: Int? = null,
@@ -64,6 +64,7 @@ internal data class ServerProperties(
     val apiVersion: ApiVersionProperties = ApiVersionProperties(),
     val ssl: SslProperties = SslProperties(),
     val http2: Http2Properties = Http2Properties(),
+    val http3: Http3Properties = Http3Properties(),
     val compression: CompressionProperties = CompressionProperties(),
     val forwardedHeaders: ForwardedHeadersProperties = ForwardedHeadersProperties(),
     val accessLog: AccessLogProperties = AccessLogProperties(),
@@ -112,6 +113,8 @@ internal data class ApiVersionProperties(
 }
 
 internal data class Http2Properties(val enabled: Boolean = false, val maxConcurrentStreams: Int = 100)
+
+internal data class Http3Properties(val enabled: Boolean = false, val maxConcurrentStreams: Int = 100)
 
 internal enum class ShutdownMode { GRACEFUL, IMMEDIATE }
 

@@ -92,7 +92,7 @@ default-version = "1"         # Optional. Used when a request names no version.
 - 같은 메서드와 경로의 모든 버전은 요청 본문 스트리밍 여부가 같아야 합니다. 서버는 헤더를 읽기 전에 경로만으로 스트리밍 여부를 정하기 때문입니다.
 - `@ApiVersion` 핸들러가 있는데 `header`와 `query-parameter`가 모두 없으면 앱이 시작되지 않습니다.
 - [접근 정책](./security#access-policy)의 설정 파일 규칙은 모든 버전에 적용됩니다. `@AccessPolicy`는 버전별 핸들러에 따로 지정할 수 있습니다.
-- [OpenAPI 문서](./openapi#제한-사항)에는 메서드와 경로마다 핸들러 하나만 들어갑니다.
+- [OpenAPI 문서](./openapi#제한-사항)에는 메서드와 경로마다 핸들러 하나만 들어갑니다.
 - 람다 라우트에서는 `Router.add(method, path, version, handler)`로 버전을 지정합니다.
 
 ## 파라미터
@@ -186,11 +186,13 @@ CSV, HTML 등으로 응답하려면 `@Produces`를 붙이세요. [요청과 응�
 
 기본 상태 코드는 200입니다. 201로 응답하려면 `@ResponseStatus(status = StandardHttpStatus.CREATED)` 또는 `@ResponseStatus(201)`을 붙이세요. 사용자 정의 상태 코드도 `@ResponseStatus(499)`처럼 100~599 사이의 정수로 지정할 수 있습니다.
 
-1xx, 204, 205, 304 응답에는 본문이 없습니다. `HttpResponse`에 직접 지정한 바이트나 스트림도 무시합니다. 서버는 1xx와 204 응답에서 `Content-Length`를 제거하고 205 응답에서는 `0`으로 설정합니다.
+요청을 완료하려면 컨트롤러에서 200 이상의 상태 코드를 반환하세요. 103 같은 1xx는 중간 응답입니다. 컨트롤러가 1xx만 반환하면 서버가 최종 응답을 보내지 않아 클라이언트에서 시간 초과가 발생할 수 있습니다.
 
-1xx는 최종 응답 전에 보내는 중간 응답입니다. 컨트롤러가 103 같은 1xx 상태 코드를 반환해도 서버는 최종 응답을 따로 보내지 않습니다. 그러면 클라이언트가 최종 응답을 기다리다 시간 초과될 수 있습니다. 요청을 완료하려면 컨트롤러에서 200 이상의 상태 코드를 반환하세요.
+1xx, 204, 205, 304 응답에서는 `HttpResponse`에 지정한 바이트나 스트림을 무시합니다. `Content-Length`는 상태 코드에 따라 다릅니다.
 
-304 응답에서는 기본적으로 `Content-Length`를 생략합니다. 직접 지정할 때는 같은 요청에 200으로 응답했다면 보냈을 본문의 바이트 수를 쓰세요. [RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
+- 1xx, 204에서는 제거합니다.
+- 205에서는 `0`으로 설정합니다.
+- 304에서는 기본으로 생략합니다. 직접 지정할 때는 같은 요청에 200으로 응답할 때 보낼 본문의 바이트 수를 쓰세요. [RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
 
 어노테이션에 `org.vaxcer.web.http` 패키지의 `StandardHttpStatus`, `HttpMethod`, `HttpHeader`를 쓸 수 있습니다. 응답 객체에는 `HttpStatus.CREATED`나 `StandardHttpStatus.CREATED.httpStatus`를 전달하세요.
 

@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import java.net.InetSocketAddress
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -38,6 +39,19 @@ class RequestDispatchHandlerTest {
     fun tearDown() {
         runtime.scope.cancel()
         channel.finishAndReleaseAll()
+    }
+
+    @Test
+    fun `a QUIC request uses HTTPS and the peer address of the connection`() {
+        val peer = InetSocketAddress("192.0.2.1", 4567)
+        val stream = EmbeddedChannel(RequestDispatchHandler(web, runtime, null, ServerConfig(), peer))
+        try {
+            coEvery { web.handle(any()) } returns HttpResponse.ok("ok")
+            stream.writeInbound(DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/"))
+            coVerify { web.handle(match { it.scheme == "https" && it.remoteAddress == "192.0.2.1" }) }
+        } finally {
+            stream.finishAndReleaseAll()
+        }
     }
 
     @Test

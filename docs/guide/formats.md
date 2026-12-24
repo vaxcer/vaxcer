@@ -66,9 +66,9 @@ CSV나 CBOR 본문에 제네릭 타입을 쓰려면 `List<User>`나 `ResponseEnt
 
 `KotlinxJsonCodec`을 쓰면 CSV 변환기는 열 이름과 행의 값을 정할 때 앱의 `Json` 인스턴스에 설정한 이름 변환 규칙과 직렬화기를 사용합니다. `@Contextual` 필드의 직렬화기도 같은 `Json` 인스턴스에 등록하세요.
 
-기본 CSV 변환기는 UTF-8로 응답을 인코딩합니다. 다른 문자셋을 사용하려면 `@Produces("text/csv; charset=EUC-KR")`처럼 `charset`을 지정하세요. 지정한 문자셋으로 표현할 수 없는 문자는 오류 없이 `?` 같은 대체 문자로 바뀝니다. 예를 들어 EUC-KR에서는 `김똠`이 `김?`이 됩니다. 원본 값을 그대로 보존해야 하면 UTF-8을 사용하세요.
+CSV 응답의 기본 문자셋은 UTF-8입니다. `@Produces("text/csv; charset=EUC-KR")`처럼 다른 문자셋을 지정하면 표현할 수 없는 문자가 오류 없이 바뀝니다. 예를 들어 EUC-KR에서는 `김똠`이 `김?`이 됩니다. 원문을 보존하려면 UTF-8을 사용하세요.
 
-[네이티브 이미지](./native-image)는 기본적으로 UTF-8, UTF-16, US-ASCII, ISO-8859-1과 빌드 환경의 기본 문자셋만 포함합니다. EUC-KR처럼 이미지에 없는 문자셋을 지정하면 500으로 응답합니다. 이런 문자셋을 사용하려면 `build.gradle.kts`에 다음 빌드 옵션을 추가하세요. JDK의 모든 문자셋을 포함하므로 실행 파일이 커질 수 있습니다.
+[네이티브 이미지](./native-image)에 없는 문자셋을 지정하면 서버가 500을 반환합니다. 기본으로 포함하는 문자셋은 UTF-8, UTF-16, US-ASCII, ISO-8859-1과 빌드 환경의 기본 문자셋입니다. EUC-KR 등 다른 문자셋이 필요하면 `build.gradle.kts`에 다음 옵션을 추가하세요. JDK의 모든 문자셋을 포함하므로 실행 파일이 커질 수 있습니다.
 
 ```kotlin
 graalvmNative {
@@ -188,7 +188,7 @@ suspend fun documents(@PathVariable id: Long): ResponseEntity<Flow<ByteArray>> {
 `zip`이 `Content-Type`과 다운로드 이름을 지정합니다. 예제의 `@Produces`는 OpenAPI 문서에 `application/zip`을 표시하는 데 쓰입니다.
 
 - 압축하면서 나눠 보내므로 큰 파일도 메모리에 한꺼번에 올리지 않습니다. 블록은 블로킹 워커 풀에서 실행합니다.
-- 서버는 상태 코드를 보낸 뒤 ZIP 블록을 실행합니다. 블록에서 예외가 발생하면 HTTP/1.1 연결이나 해당 HTTP/2 스트림을 닫습니다. 조회나 검증 오류를 HTTP 상태 코드로 알리려면 `zip`을 호출하기 전에 해당 작업을 마치세요.
+- 서버는 상태 코드를 보낸 뒤 ZIP 블록을 실행합니다. 블록에서 예외가 발생하면 HTTP/1.1에서는 연결을, HTTP/2와 HTTP/3에서는 해당 스트림을 닫습니다. 조회나 검증 오류를 HTTP 상태 코드로 알리려면 `zip`을 호출하기 전에 해당 작업을 마치세요.
 - 항목 이름은 `reports/invoice.pdf`처럼 상대 경로로 지정하세요. 경로 구분자는 `/`입니다. 빈 경로 요소와 `.`, `..` 요소는 허용하지 않습니다.
 
 ## 요청 본문 {#request-body}

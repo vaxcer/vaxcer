@@ -68,6 +68,7 @@ internal class StartupLogger(
             val protocols = buildList {
                 add(if (config.ssl == null) "http" else "https")
                 if (config.http2) add(if (config.ssl == null) "h2c" else "h2")
+                if (config.http3) add("h3")
             }
             "Netty listening on ${config.host}:$boundPort (${transport.name.lowercase()}, ${protocols.joinToString("+")})"
         }

@@ -91,6 +91,15 @@
       "allPublicFields": true
     },
     {
+      "type": "org.vaxcer.Http3Properties",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
       "type": "org.vaxcer.ApiVersionProperties",
       "allDeclaredConstructors": true,
       "allPublicConstructors": true,
@@ -469,6 +478,15 @@
     },
     {
       "type": "io.netty.channel.kqueue.KQueue"
+    },
+    {
+      "type": "io.netty.channel.kqueue.KQueueDatagramChannel",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
     },
     {
       "type": "io.netty.channel.kqueue.KQueueEventArray",

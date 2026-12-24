@@ -3,6 +3,8 @@ package org.vaxcer.netty
 import io.netty.channel.IoHandlerFactory
 import io.netty.channel.ServerChannel
 import io.netty.channel.nio.NioIoHandler
+import io.netty.channel.socket.DatagramChannel
+import io.netty.channel.socket.nio.NioDatagramChannel
 import io.netty.channel.socket.nio.NioServerSocketChannel
 import org.vaxcer.web.server.Transport
 import org.slf4j.LoggerFactory
@@ -12,6 +14,7 @@ internal class SelectedTransport(
     val transport: Transport,
     val ioHandlerFactory: () -> IoHandlerFactory,
     val serverChannel: Class<out ServerChannel>,
+    val datagramChannel: Class<out DatagramChannel>,
 )
 
 internal object Transports {
@@ -35,7 +38,9 @@ internal object Transports {
         }
     }
 
-    private fun nio() = SelectedTransport(Transport.NIO, { NioIoHandler.newFactory() }, NioServerSocketChannel::class.java)
+    private fun nio() = SelectedTransport(
+        Transport.NIO, { NioIoHandler.newFactory() }, NioServerSocketChannel::class.java, NioDatagramChannel::class.java,
+    )
 
     /** Returns [transport] if available, or null otherwise. */
     private fun probe(transport: Transport): Transport? {
@@ -90,14 +95,17 @@ internal object Transports {
 
         fun epollTransport() = SelectedTransport(
             Transport.EPOLL, { io.netty.channel.epoll.EpollIoHandler.newFactory() }, io.netty.channel.epoll.EpollServerSocketChannel::class.java,
+            io.netty.channel.epoll.EpollDatagramChannel::class.java,
         )
 
         fun kqueueTransport() = SelectedTransport(
             Transport.KQUEUE, { io.netty.channel.kqueue.KQueueIoHandler.newFactory() }, io.netty.channel.kqueue.KQueueServerSocketChannel::class.java,
+            io.netty.channel.kqueue.KQueueDatagramChannel::class.java,
         )
 
         fun ioUringTransport() = SelectedTransport(
             Transport.IO_URING, { io.netty.channel.uring.IoUringIoHandler.newFactory() }, io.netty.channel.uring.IoUringServerSocketChannel::class.java,
+            io.netty.channel.uring.IoUringDatagramChannel::class.java,
         )
 
         private fun causeOf(e: Throwable?): String = e?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "unknown reason"

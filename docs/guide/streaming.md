@@ -6,9 +6,11 @@ description: Flow 응답 (JSON 배열, NDJSON, SSE), 요청 본문 스트리밍,
 
 ## 응답
 
-핸들러가 `Flow<T>`를 반환하면 서버는 각 요소가 준비될 때마다 전송합니다. 형식을 직접 지정하려면 `ResponseEntity<Flow<T>>`에 `Content-Type`을 설정하세요. 예를 들어 `application/x-ndjson`을 지정하면 클라이언트가 JSON 배열을 요청해도 JSON 값을 한 줄에 하나씩 보냅니다. `application/json`이나 `application/vnd.example+json`을 지정하면 JSON 배열을 보냅니다. PDF처럼 인코딩을 마친 바이트는 `Flow<ByteArray>`에 담고 `application/pdf`를 지정하면 그대로 전송합니다. 형식이 고정되어 있으면 헤더 대신 [`@Produces`](./formats)를 쓸 수 있습니다. 객체 스트림은 XML이나 CSV로 보낼 수 없습니다.
+핸들러가 `Flow<T>`를 반환하면 서버는 각 요소가 준비되는 대로 보냅니다. 형식을 고정하려면 [`@Produces`](./formats)를 쓰세요. 응답마다 형식을 선택하려면 `ResponseEntity<Flow<T>>`에 `Content-Type`을 지정하세요. 이 헤더가 `@Produces`와 요청의 `Accept`보다 우선합니다.
 
-응답의 `Content-Type`과 `@Produces`를 모두 생략하면 `Flow<ServerSentEvent<T>>`는 SSE로 전송합니다. 다른 스트림은 `Accept`에 명시된 지원 형식 중 `q` 값이 가장 큰 형식을 사용합니다. 0보다 크고 1 이하인 값만 비교하며, `q`를 생략하면 1입니다. 값이 같으면 먼저 나온 형식을 선택합니다. 요청의 `Accept`를 확인하는 응답에는 `Vary: Accept`를 표시합니다. 기존 `Vary` 값이 있으면 거기에 `Accept`를 추가하고, `*`이면 그대로 둡니다. 같은 핸들러가 본문 없이 반환한 `304 Not Modified`에도 같은 `Vary`를 표시합니다.
+`application/json`이나 `application/vnd.example+json`을 지정하면 JSON 배열을 보냅니다. PDF처럼 이미 인코딩한 바이트는 `Flow<ByteArray>`에 담고 `application/pdf`를 지정하면 그대로 보냅니다. 객체 스트림은 XML이나 CSV로 보낼 수 없습니다.
+
+`Content-Type`과 `@Produces`를 모두 생략하면 `Flow<ServerSentEvent<T>>`는 SSE로 보냅니다. 다른 스트림은 요청의 `Accept`에 따라 다음 형식 중 하나를 선택합니다.
 
 | 요청 형식 | 본문 |
 |---|---|
@@ -18,7 +20,11 @@ description: Flow 응답 (JSON 배열, NDJSON, SSE), 요청 본문 스트리밍,
 | `Flow<String>`에 `text/plain` | 원본 문자열 |
 | `Flow<ByteArray>`에 `application/octet-stream` | 원본 바이트 |
 
-서버는 `*/*` 같은 와일드카드를 포함해 `Accept`의 `q` 값을 비교합니다. 한 와일드카드에 여러 형식이 해당하면 요소 타입의 기본 형식을 먼저 선택합니다. `Accept`가 없거나 선택할 형식이 없을 때도 기본 형식을 사용합니다. 예를 들어 `Accept: */*`만 보내면 문자열은 텍스트로, 바이트 배열은 원본 바이트로, 일반 객체는 JSON 배열로 전송합니다. 문자열은 `Content-Type`의 `charset`으로 인코딩하며, `charset`이 없으면 UTF-8을 사용합니다.
+서버는 형식마다 가장 구체적으로 일치하는 `Accept` 항목의 `q` 값을 비교합니다. `q`를 생략하면 1입니다. 0보다 크고 1 이하인 값 중 가장 큰 값을 선택합니다. 동점이면 `Accept`에 먼저 나온 항목을 따릅니다.
+
+`*/*` 같은 와일드카드 하나에 여러 형식이 맞으면 요소 타입의 기본 형식이 우선합니다. `Accept`가 없거나 조건에 맞는 형식이 없어도 기본 형식을 씁니다. 문자열은 텍스트, 바이트 배열은 원본 바이트, 그 외의 객체는 JSON 배열이 기본입니다. 텍스트 인코딩은 `Content-Type`의 `charset`을 따르며 기본값은 UTF-8입니다.
+
+`Accept`를 확인한 응답과 같은 핸들러의 `304 Not Modified` 응답에는 `Vary`에 `Accept`를 추가합니다. `Vary: *`는 그대로 둡니다.
 
 JSON을 스트리밍할 때는 원소 타입을 선언하고 `Order`, `Price` 같은 DTO의 [직렬화기를 생성하세요](./json).
 
@@ -35,7 +41,7 @@ fun prices(): Flow<ServerSentEvent<Price>> =
 
 - 클라이언트가 데이터를 읽는 속도가 느려 쓰기 버퍼가 차면 `Flow` 수집을 잠시 멈춥니다.
 - 클라이언트가 연결을 끊으면 수집을 취소합니다.
-- 서버는 `Flow` 수집 전에 상태 코드와 헤더를 보냅니다. 수집 중에 예외가 발생하면 HTTP/1.1 연결 또는 해당 HTTP/2 스트림을 닫습니다. 조회나 검증 오류를 HTTP 오류 응답으로 보내려면 `Flow`를 반환하기 전에 해당 작업을 마치세요.
+- 서버는 `Flow`를 수집하기 전에 상태 코드와 헤더를 보냅니다. 수집 중 예외가 발생하면 HTTP/1.1에서는 연결을 닫고 HTTP/2와 HTTP/3에서는 해당 스트림을 재설정합니다. HTTP/3 클라이언트는 `H3_INTERNAL_ERROR`로 전송 중단을 구분할 수 있습니다. 조회나 검증 오류를 HTTP 상태 코드로 알리려면 `Flow`를 반환하기 전에 작업을 마치세요.
 - 상태와 헤더를 바꾸려면 `ResponseEntity<Flow<T>>`를 반환합니다.
 
 바이트 청크를 직접 보낼 때는 `HttpResponse.stream(chunks, contentType)`을 사용하세요. `Content-Length`를 지정하면 스트림이 생성하는 전체 바이트 수와 일치해야 합니다. 바이트 수가 다르면 서버가 전송을 중단합니다.

@@ -54,18 +54,19 @@ public class ServerConfig(
     /** Maximum streaming request body size in bytes. A negative value disables this limit. Buffered routes use [maxContentLength]. */
     public val maxStreamingContentLength: Long = -1,
     /**
-     * Closes a connection that has no request in progress and no network activity for this long.
-     * A running handler or a response stream keeps the connection open. Zero disables the limit.
+     * Closes an idle TCP connection with no active request. For QUIC, sets the idle timeout
+     * for negotiation with the peer, even with active streams. The server advertises 1 ms for positive
+     * values below 1 ms. Zero disables the server limit.
      */
     public val idleTimeout: Duration = 60.seconds,
     /**
-     * Closes a connection that does not deliver a complete request within this time after its first byte.
+     * Closes an HTTP/1.1 connection that does not deliver a complete request within this time after its first byte.
      * The limit covers the request headers and a buffered body. A streaming route stops the timer when its headers arrive.
      * Zero disables the limit.
      */
     public val requestReadTimeout: Duration = 30.seconds,
     /**
-     * Closes a connection when a streaming request body delivers no data for this long. Time while the server pauses reads
+     * Closes the HTTP/1.1 connection or the affected stream when a streaming request body stalls. Time while the server pauses reads
      * for backpressure does not count. The check runs once per period, so a stalled body is detected within twice this time.
      * Zero disables the limit.
      */
@@ -88,6 +89,10 @@ public class ServerConfig(
     @IntroducedAt("1.5.0") public val maxConcurrentRequests: Int? = null,
     /** Maximum time without progress on pending response stream writes. Zero disables the timeout. */
     @IntroducedAt("1.5.0") public val responseWriteTimeout: Duration = Duration.ZERO,
+    /** Accepts HTTP/3 over UDP on the HTTPS port. Requires TLS 1.3 and the Netty HTTP/3 codec. */
+    @IntroducedAt("1.5.0") public val http3: Boolean = false,
+    /** Maximum number of concurrent request streams per QUIC connection. */
+    @IntroducedAt("1.5.0") public val http3MaxConcurrentStreams: Int = 100,
 ) {
     init {
         require(port in 0..65535) { "Invalid port: $port" }
@@ -101,6 +106,11 @@ public class ServerConfig(
             "responseWriteTimeout must be finite and nonnegative: $responseWriteTimeout"
         }
         require(http2MaxConcurrentStreams > 0) { "http2MaxConcurrentStreams must be positive: $http2MaxConcurrentStreams" }
+        require(http3MaxConcurrentStreams > 0) { "http3MaxConcurrentStreams must be positive: $http3MaxConcurrentStreams" }
+        if (http3) {
+            require(ssl != null) { "HTTP/3 requires vaxcer.server.ssl.enabled = true" }
+            require("TLSv1.3" in ssl.protocols) { "HTTP/3 requires TLSv1.3 in vaxcer.server.ssl.protocols" }
+        }
         require(webSocketMaxFrameSize > 0) { "webSocketMaxFrameSize must be positive: $webSocketMaxFrameSize" }
         require(webSocketMaxMessageSize >= webSocketMaxFrameSize) { "webSocketMaxMessageSize must be at least webSocketMaxFrameSize" }
     }

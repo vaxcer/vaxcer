@@ -79,7 +79,7 @@ internal class RequestReadTimer(private val timeoutNanos: Long) {
 
 /**
  * Fired on every open connection when the server starts a graceful shutdown.
- * HTTP/1.1 closes idle connections and closes busy ones after the current response. HTTP/2 sends GOAWAY.
+ * HTTP/1.1 closes idle connections and closes busy ones after the current response. HTTP/2 and HTTP/3 send GOAWAY.
  * WebSocket sessions close with 1001.
  */
 internal object DrainEvent

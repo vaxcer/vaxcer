@@ -9,6 +9,8 @@ import io.netty.channel.ChannelOption
 import io.netty.channel.ChannelPipeline
 import io.netty.channel.EventLoopGroup
 import io.netty.channel.MultiThreadIoEventLoopGroup
+import io.netty.channel.group.ChannelGroup
+import io.netty.channel.group.ChannelGroupFuture
 import io.netty.channel.group.DefaultChannelGroup
 import io.netty.channel.socket.SocketChannel
 import io.netty.handler.codec.http.HttpObjectAggregator
@@ -86,6 +88,7 @@ internal class NettyHttpServer(
     private var bossGroup: EventLoopGroup? = null
     private var workerGroup: EventLoopGroup? = null
     private var serverChannel: Channel? = null
+    private var udpChannel: Channel? = null
 
     override val port: Int
         get() = (serverChannel?.localAddress() as? InetSocketAddress)?.port
@@ -135,9 +138,11 @@ internal class NettyHttpServer(
         workerGroup = worker
 
         runtime.startLagSamplers(worker)
-        serverChannel = ServerBootstrap()
+        val tcp = ServerBootstrap()
             .group(boss, worker)
             .channel(selected.serverChannel)
+            // Wait for the UDP bind before accepting requests that advertise HTTP/3.
+            .option(ChannelOption.AUTO_READ, !config.http3)
             .option(ChannelOption.SO_BACKLOG, 1024)
             .childOption(ChannelOption.TCP_NODELAY, true)
             .childOption(ChannelOption.SO_KEEPALIVE, true)
@@ -147,6 +152,17 @@ internal class NettyHttpServer(
             .bind(config.host, config.port)
             .sync()
             .channel()
+        serverChannel = tcp
+        if (config.http3) {
+            udpChannel = try {
+                Http3Server(config, shutdown, connections) { pipeline, peer ->
+                    addHttpHandlers(pipeline, quicPeer = peer)
+                }.bind(worker, selected, tcp.localAddress() as InetSocketAddress)
+            } catch (e: LinkageError) {
+                throw IllegalStateException("HTTP/3 requires io.netty:netty-codec-http3 and a matching native QUIC library", e)
+            }
+            tcp.config().isAutoRead = true
+        }
 
         if (config.installShutdownHook) {
             shutdown.installHook { stop(hookGracePeriod) }
@@ -195,13 +211,18 @@ internal class NettyHttpServer(
     /** Adds the HTTP/1.1 handlers that follow the codec. */
     private fun addHttp1(pipeline: ChannelPipeline, timer: RequestReadTimer?) {
         pipeline.addLast(KEEP_ALIVE, HttpServerKeepAliveHandler())
+        addHttpHandlers(pipeline, timer)
+    }
+
+    private fun addHttpHandlers(pipeline: ChannelPipeline, timer: RequestReadTimer? = null, quicPeer: InetSocketAddress? = null) {
+        if (config.http3 && quicPeer == null) pipeline.addLast(AltSvcHandler(port))
         config.compression?.let { pipeline.addLast(COMPRESSOR, ResponseCompressor(it)) }
         if (hasStreamingRoutes) {
             pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength, config.bodyReadTimeout.inWholeNanoseconds, timer))
         }
         timer?.let { pipeline.addLast(READ_TIMER_END, it.end) }
         pipeline.addLast(AGGREGATOR, HttpObjectAggregator(config.maxContentLength))
-        pipeline.addLast(DISPATCHER, RequestDispatchHandler(webHandler, runtime, observer, config))
+        pipeline.addLast(DISPATCHER, RequestDispatchHandler(webHandler, runtime, observer, config, quicPeer))
     }
 
     internal fun http2FrameCodec(): Http2FrameCodec = Http2FrameCodecBuilder.forServer()
@@ -242,12 +263,7 @@ internal class NettyHttpServer(
 
     private fun addHttpStream(pipeline: ChannelPipeline) {
         pipeline.addLast(Http2StreamFrameToHttpObjectCodec(true))
-        config.compression?.let { pipeline.addLast(COMPRESSOR, ResponseCompressor(it)) }
-        if (hasStreamingRoutes) {
-            pipeline.addLast(STREAMING_BODY, StreamingBodyHandler(webHandler, config.maxStreamingContentLength, config.bodyReadTimeout.inWholeNanoseconds))
-        }
-        pipeline.addLast(AGGREGATOR, HttpObjectAggregator(config.maxContentLength))
-        pipeline.addLast(DISPATCHER, RequestDispatchHandler(webHandler, runtime, observer, config))
+        addHttpHandlers(pipeline)
     }
 
     private fun addHttp2(pipeline: ChannelPipeline) {
@@ -300,7 +316,7 @@ internal class NettyHttpServer(
         stopExtensions { beginShutdown() }
         // Stop accepting new connections, then ask open connections to finish their current work and close.
         serverChannel?.close()?.syncUninterruptibly()
-        if (gracePeriod.isPositive()) connections.forEach { it.pipeline().fireUserEventTriggered(DrainEvent) }
+        val quicClosed = if (gracePeriod.isPositive()) beginDrain(connections, udpChannel) else null
 
         // Wait for active requests to finish.
         shutdown.awaitUninterruptibly {
@@ -310,6 +326,8 @@ internal class NettyHttpServer(
         }
         if (runtime.active > 0) log.warn("Cancelling {} requests that exceeded the shutdown grace period", runtime.active)
 
+        quicClosed?.awaitUninterruptibly((deadline - System.nanoTime()).coerceAtLeast(0), TimeUnit.NANOSECONDS)
+        udpChannel?.close()?.syncUninterruptibly()
         stopExtensions { stop((deadline - System.nanoTime()).coerceAtLeast(0).nanoseconds) }
         runCatching { shutdown.awaitUninterruptibly(awaitAfterCommitListeners) }
             .onFailure { log.warn("Failed to wait for after-commit listeners", it) }
@@ -332,6 +350,12 @@ internal class NettyHttpServer(
     override fun awaitTermination() = shutdown.awaitTermination()
 
     internal companion object {
+        fun beginDrain(connections: ChannelGroup, udp: Channel?): ChannelGroupFuture? {
+            connections.forEach { it.pipeline().fireUserEventTriggered(DrainEvent) }
+            // QUIC write promises complete before the peer acknowledges the response and FIN.
+            return if (udp == null) null else connections.newCloseFuture { it.parent() === udp }
+        }
+
         private val log = LoggerFactory.getLogger(NettyHttpServer::class.java)
         const val IDLE = "idle"
         const val HTTP2_CLOSER = "http2Closer"

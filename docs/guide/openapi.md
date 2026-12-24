@@ -50,7 +50,7 @@ Vaxcer는 시작할 때 파일을 한 번 읽고 JSON 객체 하나가 들어 �
 | `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@CookieValue`, 어노테이션 없는 단순 타입 | 경로 변수는 항상 필수입니다. 단일 값을 받는 다른 파라미터는 기본값이 없고 `null`을 허용하지 않을 때 필수입니다. |
 | `@RequestBody` | 객체는 JSON, 문자열은 텍스트, 바이트 배열은 바이너리로 표시합니다. 객체를 담은 `Flow<T>`는 NDJSON으로 표시합니다. [`@Consumes`](./formats#request-body)가 있으면 지정한 각 형식에 요청 본문 스키마를 표시합니다. |
 | `@FormField` | 파일이 있으면 `multipart/form-data`, 없으면 `application/x-www-form-urlencoded` 스키마 |
-| 반환 타입 | 응답 스키마. `ResponseEntity<T>`, `Flow<T>` 등은 `T`를 씁니다. `@ResponseStatus`가 있으면 그 상태 코드를 씁니다. HEAD 작업과 1xx·204·205·304 응답에는 본문 스키마를 기록하지 않습니다. |
+| 반환 타입 | `ResponseEntity<T>`, `Flow<T>` 등에서 `T`로 응답 스키마를 추론합니다. 상태 코드는 `@ResponseStatus`를 따릅니다. HEAD와 1xx, 204, 205, 304 응답에는 본문을 추론하지 않습니다. |
 | 데이터 클래스 | `components.schemas`에 `@SerialName`, `@Transient`, `null` 허용 여부, 열거형, 제네릭 타입 인자를 반영합니다. |
 
 쿼리·헤더에서 `List`나 `Set`을 받는 파라미터와 컬렉션 폼 필드는 기본적으로 선택 항목입니다. 예를 들어 `@RequestParam tags: List<String>`은 생략하면 빈 목록을 받습니다. 이 파라미터에 기본 검증 그룹의 `@Size(min = 1)`을 붙이면 문서에서 필수로 표시합니다. `List<String>?`처럼 생략하면 `null`을 받는 쿼리 파라미터에는 `@Size`만으로 필수 표시가 붙지 않습니다.
@@ -63,9 +63,9 @@ Vaxcer는 시작할 때 파일을 한 번 읽고 JSON 객체 하나가 들어 �
 
 두 3.2 버전 모두 `itemSchema`로 NDJSON 요청·응답의 각 항목과 SSE 응답의 각 이벤트 형식을 나타냅니다. `HttpMethod.QUERY`로 등록한 라우트는 `query`에, `CONNECT` 라우트는 `additionalOperations.CONNECT`에 들어갑니다.
 
-생성기는 `Flow<T>`의 요소 타입으로 응답 형식을 추론합니다. 일반 스트림에는 기본 형식과 SSE·NDJSON을 기록하고, `Flow<ServerSentEvent<T>>`에는 SSE만 기록합니다. [`@Produces`](./formats)가 있으면 지정한 미디어 타입을 기록합니다. 핸들러에서 `ResponseEntity`의 `Content-Type`으로 형식을 고정했다면 [`@ApiResponse`의 `content`](./openapi-customization#annotations)에 실제 응답 형식을 명시하세요.
+`Flow<T>`에는 요소 타입의 기본 형식과 SSE, NDJSON을 표시합니다. `Flow<ServerSentEvent<T>>`에는 SSE만 표시합니다. [`@Produces`](./formats)를 지정하면 선언한 형식만 표시합니다. `ResponseEntity`의 `Content-Type`으로 형식을 고정했다면 [`@ApiResponse`의 `content`](./openapi-customization#annotations)에 명시하세요.
 
-컨트롤러 함수는 `operationId`가 `컨트롤러.함수`, 태그가 컨트롤러 이름입니다. 여러 작업의 ID가 겹치면 뒤에 오는 작업에 `컨트롤러.함수_1`처럼 번호를 붙입니다. 다른 함수의 ID와 같은 번호는 건너뜁니다. 람다 라우트는 경로 변수만 자동으로 문서화합니다.
+생성기는 컨트롤러 이름을 태그로, `컨트롤러.함수`를 `operationId`로 씁니다. ID가 겹치면 두 번째 작업부터 `컨트롤러.함수_1`처럼 번호를 붙입니다. 다른 함수가 이미 쓰는 ID는 건너뜁니다. 람다 라우트에서는 경로 변수만 자동으로 문서화합니다.
 
 ## 생성한 문서 편집
 
@@ -90,6 +90,8 @@ bearer-auth = true    # false leaves the scheme out even with the security modul
 
 ## 제한 사항
 
+- HEAD 응답에는 본문이 없지만 `@ApiResponse`로 지정한 본문과 `@RateLimit`이 추가한 429 응답에는 `content`가 표시됩니다.
+- `Flow<String>`과 `Flow<ByteArray>`는 `Accept: application/json`으로 JSON 배열을 요청할 수 있지만 자동 생성 목록에는 이 형식이 빠집니다.
 - 3.1과 3.2에서 같은 계약을 쓸 때 외부 참조가 3.2의 `$self`를 기준으로 한다면 절대 URI를 쓰거나 커스터마이저에서 버전별로 URI를 지정하세요. 3.1 문서를 준비할 때 같은 문서의 미디어 타입 참조는 해당 위치에 펼칠 수 있습니다. 외부 미디어 타입을 참조하면 미디어 타입 이름만 남습니다.
 - 라우트에서 문서를 생성할 때 리플렉션을 사용합니다. 네이티브 이미지에서는 `vaxcer-web`이 설정 클래스와 어노테이션의 리플렉션 메타데이터를 제공하고, [KSP](./ksp)가 컨트롤러와 파라미터, 반환 타입의 메타데이터를 생성합니다. KSP 없이 빌드하면 컨트롤러 타입을 직접 등록해야 합니다.
 - 파라미터가 있는 컨트롤러 함수에는 기본 응답과 함께 400 응답을 표시합니다. 오류 응답의 본문 스키마는 `@ApiResponse`로 지정합니다.

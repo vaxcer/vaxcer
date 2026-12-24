@@ -21,7 +21,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | 키 | 기본값 | 설명 |
 |---|---|---|
 | `vaxcer.startup.enabled` | `true` | 네임스페이스 변경 안내를 포함한 [시작 로그](../guide/startup) 출력 |
-| `vaxcer.startup.exclude` | `[]` | 사용자 항목을 포함해 생략할 [항목 ID](../guide/startup#entries) 목록 |
+| `vaxcer.startup.exclude` | `[]` | 숨길 [항목 ID](../guide/startup#entries) 목록. 직접 등록한 항목도 포함 |
 
 ## vaxcer.server {#server}
 
@@ -29,13 +29,13 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 |---|---|---|
 | `vaxcer.server.host` | `0.0.0.0` | 바인딩 주소 |
 | `vaxcer.server.port` | `8080` | `0`을 지정하면 사용 가능한 포트를 자동으로 선택 |
-| `vaxcer.server.io-threads` | `0` | 이벤트 루프 스레드 수. `0`이면 코어 수의 2배 |
+| `vaxcer.server.io-threads` | `0` | 이벤트 루프 스레드 수. `0`이면 코어 수의 2배. [HTTP/3](../guide/server#http3)는 설정값과 관계없이 이벤트 루프 하나를 사용 |
 | `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, `io_uring`. 네이티브 이미지에서 `auto`는 `nio`. [전송 방식 선택](../guide/server#transport) |
 | `vaxcer.server.max-content-length` | `10MB` | 일반 요청 본문 최대 크기. 넘으면 413 |
 | `vaxcer.server.max-streaming-content-length` | 없음 | 스트리밍 본문 최대 크기 |
 | `vaxcer.server.shutdown` | `graceful` | `graceful`: 처리 중인 요청을 기다린 뒤 종료. `immediate`: 바로 연결을 닫음 |
 | `vaxcer.server.shutdown-grace-period` | `10s` | `graceful` 종료에서 처리 중인 요청을 기다리는 최대 시간 |
-| `vaxcer.server.idle-timeout` | `60s` | 처리 중인 요청과 송수신이 없는 연결을 닫는 시간. `0s`이면 끔 |
+| `vaxcer.server.idle-timeout` | `60s` | HTTP/1.1과 HTTP/2에서 처리 중인 요청이 없는 연결의 유휴 시간 한도. HTTP/3에서는 0보다 크고 1ms 미만인 값을 1ms로 올려 QUIC 유휴 시간을 협상. `0s`이면 서버 제한을 끔 |
 | `vaxcer.server.request-read-timeout` | `30s` | HTTP/1.1 요청 헤더와 버퍼링하는 본문을 읽는 제한 시간. `0s`이면 끔. [요청별 타이머 시작 시점](../guide/server#request-read-timeout) |
 | `vaxcer.server.request-timeout` | `0s` | 필터와 핸들러가 응답을 반환할 때까지의 제한 시간. 넘으면 503. `0s`이면 끔 |
 | `vaxcer.server.api-version.header` | 없음 | API 버전을 읽을 요청 헤더. [API 버전](../guide/controllers#api-versioning) |
@@ -43,8 +43,8 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.server.api-version.default-version` | 없음 | 요청에 버전이 없을 때 사용할 버전. `header`나 `query-parameter`가 필요 |
 | `vaxcer.server.problem-details` | `false` | 기본 오류 응답을 RFC 9457 `application/problem+json` 형식으로 보냄. [Problem Details 형식](../guide/errors#problem-details) |
 | `vaxcer.server.max-concurrent-requests` | 무제한 | 서버 전체에서 동시에 처리할 HTTP 요청 수의 상한. 양의 정수. 초과하면 503 |
-| `vaxcer.server.response-write-timeout` | `0s` | 스트리밍 응답의 쓰기가 진행되지 않아도 기다릴 시간. 쓰기 대기 중에만 적용. `0s`이면 끔 |
-| `vaxcer.server.body-read-timeout` | `30s` | 이 시간 동안 스트리밍 본문 데이터가 오지 않으면 본문을 읽는 코드에서 408 예외가 발생하고 HTTP/1.1 연결 또는 해당 HTTP/2 스트림이 닫힘. 백프레셔로 읽기를 멈춘 시간은 제외. `0s`이면 끔 |
+| `vaxcer.server.response-write-timeout` | `0s` | 스트리밍 응답을 쓰는 중에 전송이 멈춰도 기다릴 최대 시간. `0s`이면 끔 |
+| `vaxcer.server.body-read-timeout` | `30s` | 스트리밍 본문 수신 검사 주기. 중단 감지까지 최대 두 주기 소요. 백프레셔로 멈춘 시간은 제외. 시간 초과 시 408 예외가 발생하고 연결(HTTP/1.1)이나 스트림(HTTP/2, HTTP/3)을 닫음. `0s`이면 끔 |
 | `vaxcer.server.ssl.enabled` | `false` | HTTPS 사용 여부 |
 | `vaxcer.server.ssl.certificate-chain` | 없음 | PEM 인증서 체인 파일 경로 |
 | `vaxcer.server.ssl.private-key` | 없음 | PKCS#8 PEM 개인 키 파일 경로 |
@@ -55,11 +55,13 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.server.ssl.protocols` | `[TLSv1.3, TLSv1.2]` | 허용할 TLS 프로토콜 |
 | `vaxcer.server.http2.enabled` | `false` | HTTP/2 사용 여부. HTTPS면 ALPN, 아니면 h2c |
 | `vaxcer.server.http2.max-concurrent-streams` | `100` | HTTP/2 연결 하나에서 클라이언트가 동시에 열 수 있는 스트림 수 |
+| `vaxcer.server.http3.enabled` | `false` | HTTPS와 같은 포트 번호로 [HTTP/3](../guide/server#http3) 사용. UDP, TLS 1.3, Netty HTTP/3 코덱 필요 |
+| `vaxcer.server.http3.max-concurrent-streams` | `100` | QUIC 연결 하나에서 동시에 열 수 있는 요청 스트림 수. 양의 정수 |
 | `vaxcer.server.compression.enabled` | `false` | gzip, deflate 응답 압축 사용 여부 |
 | `vaxcer.server.compression.min-response-size` | `1KB` | 압축할 최소 응답 크기 |
 | `vaxcer.server.compression.mime-types` | 텍스트, JSON, XML, SVG 등 | 압축할 미디어 타입. `text/*`처럼 타입 전체도 지정 가능. `text/event-stream`은 기본 목록에 없음 |
-| `vaxcer.server.forwarded-headers.enabled` | `false` | `X-Forwarded-*` 헤더로 클라이언트 주소, scheme, 호스트 결정 |
-| `vaxcer.server.forwarded-headers.trusted-proxies` | 루프백, 사설, 링크 로컬 대역 | 헤더를 믿을 프록시의 주소나 CIDR 대역 |
+| `vaxcer.server.forwarded-headers.enabled` | `false` | 신뢰하는 프록시의 `X-Forwarded-*` 헤더로 클라이언트 주소, 스킴, 호스트 결정 |
+| `vaxcer.server.forwarded-headers.trusted-proxies` | 루프백, 사설, 링크 로컬 대역 | 신뢰할 프록시의 주소나 CIDR 대역 |
 | `vaxcer.server.forwarded-headers.use-forwarded` | `false` | `X-Forwarded-*` 대신 `Forwarded`(RFC 7239) 헤더를 읽을지 여부 |
 | `vaxcer.server.access-log.enabled` | `false` | `org.vaxcer.access` 로거에 요청마다 한 줄 기록 |
 | `vaxcer.server.websocket.max-frame-size` | `64KB` | WebSocket 프레임 하나의 최대 크기 |

@@ -13,15 +13,17 @@ import java.security.KeyStore
 import javax.net.ssl.KeyManagerFactory
 
 internal object SslContexts {
+    fun keyManagerFactory(config: SslConfig): KeyManagerFactory {
+        val password = config.keyStorePassword?.toCharArray()
+        val store = KeyStore.getInstance(config.keyStoreType)
+        Files.newInputStream(config.keyStore!!).use { store.load(it, password) }
+        return KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, password) }
+    }
+
     /** Builds a server context from PEM files or a key store. With [http2], it offers h2 and http/1.1 through ALPN. */
     fun create(config: SslConfig, http2: Boolean): SslContext {
         val builder = if (config.keyStore != null) {
-            val password = config.keyStorePassword?.toCharArray()
-            val store = KeyStore.getInstance(config.keyStoreType)
-            Files.newInputStream(config.keyStore!!).use { store.load(it, password) }
-            val factory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
-            factory.init(store, password)
-            SslContextBuilder.forServer(factory)
+            SslContextBuilder.forServer(keyManagerFactory(config))
         } else {
             SslContextBuilder.forServer(config.certificateChain!!.toFile(), config.privateKey!!.toFile(), config.privateKeyPassword)
         }

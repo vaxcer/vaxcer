@@ -90,5 +90,6 @@ KSP는 다음 타입을 애플리케이션 메타데이터에 포함합니다.
 - 클래스패스의 `static/` 아래 파일은 프레임워크가 이미지에 포함합니다. `vaxcer.static.locations`에 다른 `classpath:` 위치를 지정하면 그 경로를 리소스 메타데이터에 등록하세요.
 - 클래스패스 스캔을 할 수 없습니다. 생성 정의가 없으면 시작할 때 실패합니다.
 - 네이티브 이미지에서 `vaxcer.server.transport = "auto"`는 NIO를 선택합니다. epoll이나 kqueue를 직접 지정할 수도 있습니다. 이 경우 실행할 때마다 네이티브 라이브러리를 임시 파일로 풀기 때문에 시작 시간이 수백 ms 늘어납니다.
+- [HTTP/3](./server#http3)를 사용하려면 `netty-codec-http3`를 추가하세요. NIO를 써도 `./gradlew nativeCompile`을 실행할 때 배포 대상에 맞는 `netty-codec-native-quic` JAR이 클래스패스에 있어야 합니다. GraalVM은 이 JAR의 `META-INF/native-image/io.netty/netty-codec-native-quic/jni-config.json`에서 JNI 메타데이터를 읽습니다.
 - Logback은 기본 appender(Console, File, RollingFile, Async)를 지원합니다. 다른 appender를 쓰려면 메타데이터를 추가하세요.
 - `vaxcer-data`, `vaxcer-data-redis`는 네이티브 이미지에서 검증하지 않았습니다.
