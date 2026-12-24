@@ -16,7 +16,7 @@ description: KSP로 Vaxel 정의, 핸들러 호출 코드, 네이티브 이미�
 ```kotlin
 plugins {
     kotlin("jvm") version "2.5.0"
-    id("com.google.devtools.ksp") version "2.3.15"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 
 kotlin { jvmToolchain(25) }

@@ -10,7 +10,7 @@ In the [getting-started application](./getting-started), add [KSP](./ksp) and th
 plugins {
     kotlin("jvm") version "2.5.0"
     kotlin("plugin.serialization") version "2.5.0"
-    id("com.google.devtools.ksp") version "2.3.15"
+    id("com.google.devtools.ksp") version "2.3.16"
     id("org.graalvm.buildtools.native") version "1.1.20"
 }
 

@@ -244,7 +244,7 @@ vaxcer를 빌드하려면 JDK 25가 필요합니다. 애플리케이션은 Java 
 |---|---|---|
 | Java 런타임 | 25 이상 | 25 (CI), 27 (샘플 앱) |
 | Kotlin (사용하는 프로젝트의 컴파일러) | 2.4 이상 | 2.4.21, 2.5.0. 2.3 이하는 메타데이터 버전이 맞지 않아 컴파일되지 않습니다 |
-| KSP (`vaxcer-ksp`를 쓸 때) | 2.3.x | 2.3.15 |
+| KSP (`vaxcer-ksp`를 쓸 때) | 2.3.x | 2.3.16 |
 | GraalVM (네이티브 이미지) | GraalVM for JDK 25 | Oracle GraalVM 25.0.4 |
 | 운영체제 | JDK를 실행할 수 있는 운영체제 | Linux, macOS |
 

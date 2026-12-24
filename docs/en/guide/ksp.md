@@ -16,7 +16,7 @@ Apply `vaxcer-ksp` to generate Vaxel registration and handler invocation code at
 ```kotlin
 plugins {
     kotlin("jvm") version "2.5.0"
-    id("com.google.devtools.ksp") version "2.3.15"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 
 kotlin { jvmToolchain(25) }
