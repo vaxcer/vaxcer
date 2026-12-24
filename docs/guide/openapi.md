@@ -4,9 +4,9 @@ description: 클래스패스의 JSON 계약을 제공하거나 라우트에서 O
 
 # OpenAPI 문서
 
-`vaxcer`를 추가하면 `vaxcer-web`의 OpenAPI 기능을 사용할 수 있습니다. `application.toml`에서 `vaxcer.openapi.enabled`를 `true`로 설정하세요. Vaxcer는 시작할 때 등록된 라우트에서 문서를 한 번 생성합니다. 이후 요청에는 캐시한 문서를 반환합니다.
+`vaxcer`를 추가하면 `vaxcer-web`의 OpenAPI 기능을 사용할 수 있습니다. `profile.toml`에서 `vaxcer.openapi.enabled`를 `true`로 설정하세요. Vaxcer는 시작할 때 등록된 라우트에서 문서를 한 번 생성합니다. 이후 요청에는 캐시한 문서를 반환합니다.
 
-`application.toml`의 `spec-version`에는 `"3.1.0"`(기본값), `"3.2.0"`, `"3.2.1"` 중 하나를 지정하세요. 3.2.0과 3.2.1에서 사용할 수 있는 기능은 같습니다. `version`에는 앱의 API 버전을 지정하세요.
+`profile.toml`의 `spec-version`에는 `"3.1.0"`(기본값), `"3.2.0"`, `"3.2.1"` 중 하나를 지정하세요. 3.2.0과 3.2.1에서 사용할 수 있는 기능은 같습니다. `version`에는 앱의 API 버전을 지정하세요.
 
 ```toml
 [vaxcer.openapi]
@@ -27,7 +27,7 @@ ui = true
 
 ## 기존 JSON 계약 제공
 
-`src/main/resources/contracts/orders.json`에 JSON 문서를 넣고 `application.toml`에서 클래스패스 위치를 지정하세요.
+`src/main/resources/contracts/orders.json`에 JSON 문서를 넣고 `profile.toml`에서 클래스패스 위치를 지정하세요.
 
 ```toml
 [vaxcer.openapi]

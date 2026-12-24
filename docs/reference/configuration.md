@@ -8,7 +8,7 @@ description: vaxcer 서버, 정적 파일, 헬스 체크, 데이터, 메트릭, 
 
 ## vaxcer.env {#env}
 
-TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 변수를 지정합니다. [속성에 환경 변수 지정](../guide/configuration#env-bindings)
+설정 파일의 `vaxcer.env` 아래에 각 속성 경로와 연결할 환경 변수를 지정합니다. [속성에 환경 변수 지정](../guide/configuration#env-bindings)
 
 | 옵션 | 기본값 | 설명 |
 |---|---|---|

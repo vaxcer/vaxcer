@@ -236,7 +236,7 @@ val client = WebClient.create(
 
 ## 설정
 
-`src/main/resources/application.toml`에서 기본 클라이언트의 설정을 바꿀 수 있습니다. 다음은 기본값입니다.
+`src/main/resources/profile.toml`에서 기본 클라이언트의 설정을 바꿀 수 있습니다. 다음은 기본값입니다.
 
 ```toml
 [vaxcer.http.client]

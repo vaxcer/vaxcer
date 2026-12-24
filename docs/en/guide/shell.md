@@ -103,7 +103,7 @@ JDK 25 can print a native access warning when JLine opens the terminal. To allow
 
 ## Share a running application's services
 
-For an application started by `runVaxcer`, enable the shell in a local profile such as `application-dev.toml`.
+For an application started by `runVaxcer`, enable the shell in a local profile such as `profile-dev.toml`.
 
 ```toml
 [vaxcer.shell]

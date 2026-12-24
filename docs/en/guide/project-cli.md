@@ -79,7 +79,7 @@ Run `vaxcer features` to list features. Separate multiple features with commas.
 vaxcer new orders --package com.example.orders --features postgres,redis,security,openapi,ksp
 ```
 
-The CLI adds the selected dependencies and sample settings. Configure connections in `src/main/resources/application.toml`.
+The CLI adds the selected dependencies and sample settings. Configure connections in `src/main/resources/profile.toml`.
 
 | Feature | Setup |
 | --- | --- |

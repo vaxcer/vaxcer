@@ -17,7 +17,7 @@ dependencies {
 }
 ```
 
-Enable GraphQL in `application.toml`. The default path is `/graphql`.
+Enable GraphQL in `profile.toml`. The default path is `/graphql`.
 
 ```toml
 [vaxcer.graphql]

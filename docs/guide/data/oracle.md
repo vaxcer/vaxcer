@@ -8,7 +8,7 @@ description: vaxcer, Exposed, Komapper를 Oracle에 연결하고 다른 데이�
 
 ## 연결 설정 {#connection}
 
-사용할 API의 의존성을 `build.gradle.kts`에 추가하세요. `src/main/resources/application.toml`에 다음 연결 정보를 설정하세요.
+사용할 API의 의존성을 `build.gradle.kts`에 추가하세요. `src/main/resources/profile.toml`에 다음 연결 정보를 설정하세요.
 
 ```toml
 [vaxcer.data.datasource]

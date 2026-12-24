@@ -48,7 +48,7 @@ CREATE TABLE project_roles (
 
 ## Enable migrations
 
-Add this setting to `application.toml`.
+Add this setting to `profile.toml`.
 
 ```toml
 [vaxcer.data.flyway]

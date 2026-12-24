@@ -13,10 +13,14 @@ description: 설정 파일 위치, 프로필, 우선순위, @ConfigurationProper
 1. 코드: `runVaxcer<App> { port = 9090 }`, `properties("key" to value)`
 2. 시스템 프로퍼티: `-Dvaxcer.server.port=9090`
 3. 환경 변수: `VAXCER_SERVER_PORT=9090`
-4. 프로필 파일 `application-{profile}.toml`. 여러 프로필을 활성화하면 나중에 지정한 프로필의 값이 우선합니다.
-5. `application.toml`
+4. 프로필 파일 `profile-{profile}.{toml,yaml,yml,json,xml}`. 여러 프로필을 활성화하면 나중에 지정한 프로필의 값이 우선합니다.
+5. 기본 설정 파일 `profile.{toml,yaml,yml,json,xml}`
 
-`application.toml`과 각 프로필 파일은 클래스패스, 실행 디렉터리(`./`), `./config/` 순서로 읽습니다. 예를 들어 `./application.toml`과 `./config/application.toml`에서 같은 키를 지정하면 `./config/`의 값이 우선합니다.
+기본 파일과 각 프로필 파일은 클래스패스, 실행 디렉터리(`./`), `./config/` 순서로 읽습니다. 예를 들어 `./profile.toml`과 `./config/profile.toml`에서 같은 키를 지정하면 `./config/`의 값이 우선합니다.
+
+같은 위치에 여러 형식의 파일이 있으면 `toml`, `yaml`(`.yaml`, `.yml`), `json`, `xml` 순서로 우선합니다. 예를 들어 같은 디렉터리에 `profile.toml`과 `profile.json`이 모두 있으면 두 파일에 함께 선언한 키는 `profile.toml`의 값을 사용합니다.
+
+이전 이름인 `application.toml`과 `application-{profile}.toml`도 계속 읽지만 시작할 때 `WARN` 로그를 남깁니다. 같은 위치에 `profile` 파일과 함께 있으면 `profile` 파일에 정의한 키만 덮어씁니다. 외부에 마운트한 `./config/application.toml`은 위치 우선순위에 따라 클래스패스의 `profile.toml`보다 우선합니다.
 
 목록은 우선순위가 가장 높은 곳의 값으로 통째로 바꿉니다.
 
@@ -32,10 +36,10 @@ description: 설정 파일 위치, 프로필, 우선순위, @ConfigurationProper
 
 ### 알 수 없는 키 경고
 
-앱을 시작할 때 vaxcer는 [설정 메타데이터](./ksp#configuration-metadata)에 선언된 그룹의 키를 검사합니다. 예를 들어 `application.toml`에서 `vaxcer.health.enabled`를 `vaxcer.health.enabld`로 잘못 입력하면 다음 경고가 표시됩니다.
+앱을 시작할 때 vaxcer는 [설정 메타데이터](./ksp#configuration-metadata)에 선언된 그룹의 키를 검사합니다. 예를 들어 `profile.toml`에서 `vaxcer.health.enabled`를 `vaxcer.health.enabld`로 잘못 입력하면 다음 경고가 표시됩니다.
 
 ```text
-Unknown property 'vaxcer.health.enabld' in classpath:application.toml. Did you mean 'vaxcer.health.enabled'?
+Unknown property 'vaxcer.health.enabld' in classpath:profile.toml. Did you mean 'vaxcer.health.enabled'?
 ```
 
 경고에는 키와 출처가 표시됩니다. 설정값은 출력하지 않습니다. 같은 그룹에 가장 비슷한 키가 하나 있으면 그 키를 제안합니다. 오타를 자동으로 수정하지 않으므로 위 예에서는 헬스 체크가 기본값대로 켜집니다.
@@ -55,7 +59,7 @@ Unknown property 'vaxcer.health.enabld' in classpath:application.toml. Did you m
 
 ### 속성에 환경 변수 지정 {#env-bindings}
 
-`application.toml`이나 프로필 파일의 `[vaxcer.env]`에서 속성에 사용할 환경 변수를 지정할 수 있습니다. 전체 속성 경로를 따옴표로 묶으세요.
+`profile.toml`이나 프로필 파일의 `[vaxcer.env]`에서 속성에 사용할 환경 변수를 지정할 수 있습니다. TOML에서는 전체 속성 경로를 따옴표로 묶으세요. YAML과 JSON에서는 `vaxcer.env` 아래의 키로, XML에서는 `<vaxcer><env>` 아래의 `<entry key="..." name="..."/>`로 지정합니다.
 
 ```toml
 [vaxcer.env]
@@ -70,9 +74,9 @@ Unknown property 'vaxcer.health.enabld' in classpath:application.toml. Did you m
 
 ### TOML 목록과 인덱스
 
-문자열 목록은 `hosts = ["a", "b"]`로 지정하세요. 객체 목록은 원소마다 `[[servers]]` 테이블을 추가하세요. 코드에서 첫 번째 원소의 호스트를 읽을 때는 `servers[0].host`를 사용합니다.
+TOML에서 문자열 목록은 `hosts = ["a", "b"]`로 지정하세요. 객체 목록은 원소마다 `[[servers]]` 테이블을 추가하세요. YAML과 JSON에서는 기본 배열 문법을 사용합니다. XML에서는 `<profile>` 같은 루트 원소 아래에 같은 태그를 반복하고, 원소가 하나뿐인 객체 목록에는 `list="true"` 속성을 붙이세요. 점(`.`)이 들어간 XML 맵 키는 `<entry key="compression.type">lz4</entry>`로 씁니다. 코드에서 첫 번째 원소의 호스트를 읽을 때는 `servers[0].host`를 사용합니다.
 
-설정 경로의 대괄호는 인덱스나 맵 키를 나타냅니다. TOML 키 자체가 `"items[0]"`처럼 경로에서 이름 하나로 표현할 수 없는 값이면 시작할 때 오류가 발생합니다. 오류 메시지에서 파일과 위치를 확인하세요.
+설정 경로의 대괄호는 인덱스나 맵 키를 나타냅니다. 설정 키 자체가 `"items[0]"`처럼 경로에서 이름 하나로 표현할 수 없는 값이면 시작할 때 오류가 발생합니다. 오류 메시지에서 파일과 위치를 확인하세요.
 
 ## 치환
 

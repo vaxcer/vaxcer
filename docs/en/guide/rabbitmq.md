@@ -12,7 +12,7 @@ implementation("org.vaxcer:vaxcer-data-rabbitmq:1.5.0")
 
 ## Connect and declare broker resources
 
-Set `vaxcer.messaging.rabbitmq.uri` in `config/application.toml` to enable the module. In this example, `orders` routes messages to `order-work`, and `orders-dead` routes failed messages to `order-failed`.
+Set `vaxcer.messaging.rabbitmq.uri` in `config/profile.toml` to enable the module. In this example, `orders` routes messages to `order-work`, and `orders-dead` routes failed messages to `order-failed`.
 
 ```toml
 [vaxcer.messaging.rabbitmq]

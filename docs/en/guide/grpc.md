@@ -31,7 +31,7 @@ service Echo {
 }
 ```
 
-Set the server address and the client named `echo` in `application.toml`. This example uses plaintext on the loopback interface.
+Set the server address and the client named `echo` in `profile.toml`. This example uses plaintext on the loopback interface.
 
 ```toml
 [vaxcer.grpc]
@@ -90,7 +90,7 @@ The deadline starts with each call and covers the entire stream. A shorter deadl
 
 ## Share the HTTP/2 port {#shared-port}
 
-Replace the server settings in `application.toml` with the following sections. Change the client target to the HTTP address, such as `127.0.0.1:8080`.
+Replace the server settings in `profile.toml` with the following sections. Change the client target to the HTTP address, such as `127.0.0.1:8080`.
 
 ```toml
 [vaxcer.server.http2]

@@ -12,7 +12,7 @@ implementation("org.vaxcer:vaxcer-data-rabbitmq:1.5.0")
 
 ## 브로커에 연결하고 리소스 선언하기
 
-`config/application.toml`에 `vaxcer.messaging.rabbitmq.uri`를 설정하면 모듈이 활성화됩니다. 이 예제에서 `orders` 익스체인지는 `order-work` 큐로 메시지를 보내고, `orders-dead` 익스체인지는 처리에 실패한 메시지를 `order-failed` 큐로 보냅니다.
+`config/profile.toml`에 `vaxcer.messaging.rabbitmq.uri`를 설정하면 모듈이 활성화됩니다. 이 예제에서 `orders` 익스체인지는 `order-work` 큐로 메시지를 보내고, `orders-dead` 익스체인지는 처리에 실패한 메시지를 `order-failed` 큐로 보냅니다.
 
 ```toml
 [vaxcer.messaging.rabbitmq]

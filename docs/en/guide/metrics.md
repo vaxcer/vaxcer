@@ -10,7 +10,7 @@ Add the `vaxcer-metrics` module to collect HTTP, database pool, and messaging me
 implementation("org.vaxcer:vaxcer-metrics:1.5.0")
 ```
 
-Metrics are disabled by default. Enable them in `application.toml` and start the application with `runVaxcer`.
+Metrics are disabled by default. Enable them in `profile.toml` and start the application with `runVaxcer`.
 
 ```toml
 [vaxcer.metrics]

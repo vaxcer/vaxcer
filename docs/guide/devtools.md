@@ -12,7 +12,7 @@ dependencies {
 }
 ```
 
-진단 기능은 기본적으로 꺼져 있습니다. 개발 환경의 `application-dev.toml`에 다음 설정을 추가하세요.
+진단 기능은 기본적으로 꺼져 있습니다. 개발 환경의 `profile-dev.toml`에 다음 설정을 추가하세요.
 
 ```toml
 [vaxcer.devtools]

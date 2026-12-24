@@ -14,7 +14,7 @@ dependencies {
 
 ## Configure the connection
 
-Set the connection string and the database name in `application.toml`. This example reads the connection string from the `MONGODB_URI` environment variable.
+Set the connection string and the database name in `profile.toml`. This example reads the connection string from the `MONGODB_URI` environment variable.
 
 ```toml
 [vaxcer.data.mongodb]

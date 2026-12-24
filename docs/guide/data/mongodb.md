@@ -14,7 +14,7 @@ dependencies {
 
 ## 연결 설정하기
 
-`application.toml`에 연결 문자열과 사용할 데이터베이스 이름을 설정하세요. 예제에서는 `MONGODB_URI` 환경 변수로 연결 문자열을 전달합니다.
+`profile.toml`에 연결 문자열과 사용할 데이터베이스 이름을 설정하세요. 예제에서는 `MONGODB_URI` 환경 변수로 연결 문자열을 전달합니다.
 
 ```toml
 [vaxcer.data.mongodb]

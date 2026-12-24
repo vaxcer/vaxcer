@@ -187,7 +187,7 @@ dependencies {
 
 ## 설정 파일
 
-`src/main/resources/application.toml`에 서버 포트를 지정하세요.
+`src/main/resources/profile.toml`에 서버 포트를 지정하세요.
 
 ```toml
 [vaxcer.server]

@@ -48,7 +48,7 @@ CREATE TABLE project_roles (
 
 ## 마이그레이션 활성화
 
-`application.toml`에 다음을 추가하세요.
+`profile.toml`에 다음을 추가하세요.
 
 ```toml
 [vaxcer.data.flyway]

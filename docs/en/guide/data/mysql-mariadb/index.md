@@ -14,7 +14,7 @@ description: Select a MySQL or MariaDB R2DBC URL for vaxcer, Exposed, or Komappe
 
 ## Configure the connection
 
-Add the dependencies for your database from the guide you selected. In `src/main/resources/application.toml`, set `vaxcer.data.datasource.url` to a URL for the driver you installed.
+Add the dependencies for your database from the guide you selected. In `src/main/resources/profile.toml`, set `vaxcer.data.datasource.url` to a URL for the driver you installed.
 
 | Database | URL for a local database named `app` |
 | --- | --- |
