@@ -29,7 +29,7 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 |---|---|---|
 | `vaxcer.server.host` | `0.0.0.0` | Bind address |
 | `vaxcer.server.port` | `8080` | Set to `0` to select an available port |
-| `vaxcer.server.io-threads` | `0` | Number of event loop threads. `0` uses twice the number of cores |
+| `vaxcer.server.io-threads` | `0` | Number of event loop threads. `0` uses twice the number of cores. [HTTP/3](../guide/server#http3) uses one event loop regardless of this setting |
 | `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, or `io_uring`. In native images, `auto` selects `nio`. [Select a transport](../guide/server#transport) |
 | `vaxcer.server.max-content-length` | `10MB` | Maximum buffered request body size. Larger bodies receive 413 |
 | `vaxcer.server.max-streaming-content-length` | Unlimited | Maximum streaming request body size |

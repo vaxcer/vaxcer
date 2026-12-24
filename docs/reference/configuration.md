@@ -29,7 +29,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 |---|---|---|
 | `vaxcer.server.host` | `0.0.0.0` | 바인딩 주소 |
 | `vaxcer.server.port` | `8080` | `0`을 지정하면 사용 가능한 포트를 자동으로 선택 |
-| `vaxcer.server.io-threads` | `0` | 이벤트 루프 스레드 수. `0`이면 코어 수의 2배 |
+| `vaxcer.server.io-threads` | `0` | 이벤트 루프 스레드 수. `0`이면 코어 수의 2배. [HTTP/3](../guide/server#http3)는 설정값과 관계없이 이벤트 루프 하나를 사용 |
 | `vaxcer.server.transport` | `auto` | `auto`, `nio`, `epoll`, `kqueue`, `io_uring`. 네이티브 이미지에서 `auto`는 `nio`. [전송 방식 선택](../guide/server#transport) |
 | `vaxcer.server.max-content-length` | `10MB` | 일반 요청 본문 최대 크기. 넘으면 413 |
 | `vaxcer.server.max-streaming-content-length` | 없음 | 스트리밍 본문 최대 크기 |

@@ -151,6 +151,8 @@ max-concurrent-streams = 100
 
 Allow UDP through the firewall and load balancer on the HTTPS address and port. With `port = 0`, UDP uses the port number assigned to TCP. Startup fails if the server cannot bind UDP or load the QUIC library.
 
+All HTTP/3 connections on a server share the UDP socket's event loop. HTTP/3 handlers run on that event loop by default, even if you increase `vaxcer.server.io-threads`. If a handler makes blocking calls, use [`@Blocking`](./execution-model) to run it on the worker pool.
+
 The server advertises HTTP/3 on final HTTP/1.1 and HTTP/2 responses. On port 8080 it sends `Alt-Svc: h3=":8080"` unless the app set `Alt-Svc`. HTTP/3 uses the same filters, controllers, error handling, and metrics.
 
 If `curl --version` lists `HTTP3` and the certificate is valid for `localhost`, check the connection with this command.
