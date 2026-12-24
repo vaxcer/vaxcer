@@ -12,7 +12,7 @@ description: Komapper로 MySQL/MariaDB의 테이블을 조회하고 같은 트�
 
 ```kotlin
 plugins {
-    id("com.google.devtools.ksp") version "2.3.15"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 ```
 

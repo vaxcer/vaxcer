@@ -12,7 +12,7 @@ Apply the KSP plugin in the application's `build.gradle.kts`. The Komapper proce
 
 ```kotlin
 plugins {
-    id("com.google.devtools.ksp") version "2.3.15"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 ```
 

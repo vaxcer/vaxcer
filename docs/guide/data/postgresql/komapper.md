@@ -12,7 +12,7 @@ description: Komapper로 PostgreSQL의 테이블을 조회하고 같은 트랜�
 
 ```kotlin
 plugins {
-    id("com.google.devtools.ksp") version "2.3.15"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 ```
 

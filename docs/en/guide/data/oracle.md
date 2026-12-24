@@ -47,7 +47,7 @@ The Oracle dialect includes the R2DBC driver.
 
 ```kotlin
 plugins {
-    id("com.google.devtools.ksp") version "2.3.15"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 
 dependencies {

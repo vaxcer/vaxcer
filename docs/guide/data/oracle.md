@@ -47,7 +47,7 @@ Oracle 방언은 R2DBC 드라이버를 함께 가져옵니다.
 
 ```kotlin
 plugins {
-    id("com.google.devtools.ksp") version "2.3.15"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 
 dependencies {

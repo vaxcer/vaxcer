@@ -244,7 +244,7 @@ Build vaxcer with JDK 25. Applications run on Java 25 or later.
 |---|---|---|
 | Java runtime | 25 or later | 25 (CI), 27 (sample app) |
 | Kotlin compiler in the consuming project | 2.4 or later | 2.4.21, 2.5.0. Earlier compilers (2.3 and below) cannot read the Kotlin metadata. |
-| KSP (when using `vaxcer-ksp`) | 2.3.x | 2.3.15 |
+| KSP (when using `vaxcer-ksp`) | 2.3.x | 2.3.16 |
 | GraalVM (native image) | GraalVM for JDK 25 | Oracle GraalVM 25.0.4 |
 | Operating system | Any OS that can run the JDK | Linux, macOS |
 
