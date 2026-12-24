@@ -449,15 +449,18 @@ class EnvironmentLoaderTest {
     fun `malformed YAML JSON and XML files and XML DOCTYPE declarations fail with the file name`() {
         assertEquals("8080", load("profile.yaml" to "---\nport: 8080\n...")["port"])
         assertEquals(emptyList(), load("profile.yaml" to "")["port"]?.let { listOf(it) } ?: emptyList())
-        for ((name, content) in listOf(
-            "profile.yaml" to "port: 80\nport: 81",
-            "profile.yaml" to "ports: [80, 443]\n---\nports: [9090]",
-            "profile.json" to "[1, 2, 3]",
-            "profile.xml" to "<profile>mixed<port>80</port></profile>",
-            "profile.xml" to "<!DOCTYPE profile [<!ENTITY xxe \"secret\">]><profile><port>&xxe;</port></profile>",
+        for ((name, content, detail) in listOf(
+            Triple("profile.yaml", "port: 80\nport: 81", ""),
+            Triple("profile.yaml", "ports: [80, 443]\n---\nports: [9090]", ""),
+            Triple("profile.yaml", "ports: [null]", "ports[0]"),
+            Triple("profile.json", """{"ports": [80, null, 443]}""", "ports[1]"),
+            Triple("profile.json", "[1, 2, 3]", ""),
+            Triple("profile.xml", "<profile>mixed<port>80</port></profile>", ""),
+            Triple("profile.xml", "<!DOCTYPE profile [<!ENTITY xxe \"secret\">]><profile><port>&xxe;</port></profile>", ""),
         )) {
             val error = assertFailsWith<ConfigurationException> { load(name to content) }
             assertContains(error.message.orEmpty(), "classpath:$name")
+            if (detail.isNotEmpty()) assertContains(error.message.orEmpty(), detail)
         }
     }
 

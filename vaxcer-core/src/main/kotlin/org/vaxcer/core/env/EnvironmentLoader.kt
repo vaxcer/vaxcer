@@ -289,7 +289,11 @@ public class EnvironmentLoader(
             }
             is List<*> -> {
                 if (value.isEmpty()) into[prefix] = ""
-                value.forEachIndexed { index, item -> flattenMap("$prefix[$index]", item, into) }
+                value.forEachIndexed { index, item ->
+                    val itemPath = "$prefix[$index]"
+                    require(item != null) { "List item '$itemPath' cannot be null" }
+                    flattenMap(itemPath, item, into)
+                }
             }
             else -> if (prefix.isNotEmpty()) into[prefix] = value.toString()
         }
