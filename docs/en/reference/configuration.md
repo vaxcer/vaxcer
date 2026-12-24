@@ -35,7 +35,7 @@ In a TOML file, each entry under `[vaxcer.env]` binds a property path to an envi
 | `vaxcer.server.max-streaming-content-length` | Unlimited | Maximum streaming request body size |
 | `vaxcer.server.shutdown` | `graceful` | `graceful`: wait for in-flight requests before stopping. `immediate`: close connections at once |
 | `vaxcer.server.shutdown-grace-period` | `10s` | Longest wait for in-flight requests in a `graceful` shutdown |
-| `vaxcer.server.idle-timeout` | `60s` | Idle limit for HTTP/1.1 and HTTP/2 connections with no active requests. HTTP/3 uses it to negotiate the QUIC idle timeout. `0s` disables the server limit |
+| `vaxcer.server.idle-timeout` | `60s` | Idle limit for HTTP/1.1 and HTTP/2 connections with no active requests. For HTTP/3, the server rounds positive values below 1 ms up to 1 ms before negotiating the QUIC idle timeout. `0s` disables the server limit |
 | `vaxcer.server.request-read-timeout` | `30s` | Time limit for reading HTTP/1.1 request headers and any buffered body. `0s` turns it off. [When the read timer starts](../guide/server#request-read-timeout) |
 | `vaxcer.server.request-timeout` | `0s` | Time limit for filters and the handler to return a response. Exceeding it returns 503. `0s` turns it off |
 | `vaxcer.server.api-version.header` | None | Request header that carries the API version. [API versions](../guide/controllers#api-versioning) |

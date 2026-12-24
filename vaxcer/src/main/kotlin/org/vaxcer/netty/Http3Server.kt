@@ -28,6 +28,11 @@ import org.vaxcer.ServerShutdown
 import org.vaxcer.web.server.ServerConfig
 import java.net.InetSocketAddress
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration
+
+// QUIC reserves zero for connections with no server idle limit.
+internal fun quicIdleTimeoutMillis(timeout: Duration): Long =
+    if (timeout.isPositive()) timeout.inWholeMilliseconds.coerceAtLeast(1) else 0
 
 /** Keeps the optional QUIC types out of the TCP pipelines. */
 internal class Http3Server(
@@ -46,7 +51,7 @@ internal class Http3Server(
         }
         val codec = Http3.newQuicServerCodecBuilder()
             .sslContext(tls.applicationProtocols("h3").build())
-            .maxIdleTimeout(config.idleTimeout.inWholeMilliseconds, TimeUnit.MILLISECONDS)
+            .maxIdleTimeout(quicIdleTimeoutMillis(config.idleTimeout), TimeUnit.MILLISECONDS)
             .initialMaxStreamsBidirectional(config.http3MaxConcurrentStreams.toLong())
             // Flow control windows grow as data is consumed. Body limits apply in the shared HTTP handlers.
             .initialMaxData(10L * 1024 * 1024)

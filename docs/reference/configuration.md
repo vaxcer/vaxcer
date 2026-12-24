@@ -35,7 +35,7 @@ TOML 파일의 `[vaxcer.env]` 아래에 각 속성 경로와 연결할 환경 �
 | `vaxcer.server.max-streaming-content-length` | 없음 | 스트리밍 본문 최대 크기 |
 | `vaxcer.server.shutdown` | `graceful` | `graceful`: 처리 중인 요청을 기다린 뒤 종료. `immediate`: 바로 연결을 닫음 |
 | `vaxcer.server.shutdown-grace-period` | `10s` | `graceful` 종료에서 처리 중인 요청을 기다리는 최대 시간 |
-| `vaxcer.server.idle-timeout` | `60s` | HTTP/1.1과 HTTP/2에서 처리 중인 요청이 없는 연결의 유휴 시간 한도. HTTP/3에서는 QUIC 유휴 시간 협상에 사용. `0s`이면 서버 제한을 끔 |
+| `vaxcer.server.idle-timeout` | `60s` | HTTP/1.1과 HTTP/2에서 처리 중인 요청이 없는 연결의 유휴 시간 한도. HTTP/3에서는 0보다 크고 1ms 미만인 값을 1ms로 올려 QUIC 유휴 시간을 협상. `0s`이면 서버 제한을 끔 |
 | `vaxcer.server.request-read-timeout` | `30s` | HTTP/1.1 요청 헤더와 버퍼링하는 본문을 읽는 제한 시간. `0s`이면 끔. [요청별 타이머 시작 시점](../guide/server#request-read-timeout) |
 | `vaxcer.server.request-timeout` | `0s` | 필터와 핸들러가 응답을 반환할 때까지의 제한 시간. 넘으면 503. `0s`이면 끔 |
 | `vaxcer.server.api-version.header` | 없음 | API 버전을 읽을 요청 헤더. [API 버전](../guide/controllers#api-versioning) |

@@ -55,7 +55,8 @@ public class ServerConfig(
     public val maxStreamingContentLength: Long = -1,
     /**
      * Closes an idle TCP connection with no active request. For QUIC, sets the idle timeout
-     * for negotiation with the peer, even with active streams. Zero disables the server limit.
+     * for negotiation with the peer, even with active streams. The server advertises 1 ms for positive
+     * values below 1 ms. Zero disables the server limit.
      */
     public val idleTimeout: Duration = 60.seconds,
     /**
