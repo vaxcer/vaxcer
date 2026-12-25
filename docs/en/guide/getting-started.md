@@ -169,7 +169,7 @@ Gradle builds the vaxcer modules from the local source, whatever version the dep
 
 ## Replace the logging provider
 
-The `vaxcer` dependency includes Logback at runtime. Set log levels and output formats in the application's `src/main/resources/logback.xml`.
+The `vaxcer` dependency includes Logback at runtime. Without a configuration file, the console prints `INFO` and higher. To show `DEBUG` messages or change the output format, add `src/main/resources/logback.xml` to the application. That file takes precedence over the default.
 
 To use another SLF4J 2.x provider, exclude the default Logback dependency in the application's `build.gradle.kts`. This example uses `slf4j-simple` for both the application and its tests. If the app already includes the desired provider, add only the exclusion.
 

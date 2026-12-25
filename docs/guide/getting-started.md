@@ -169,7 +169,7 @@ Gradle은 의존성에 적은 버전과 관계없이 vaxcer 모듈을 로컬 소
 
 ## 로깅 구현체 교체 {#replace-the-logging-provider}
 
-`vaxcer` 의존성은 런타임에 Logback을 가져옵니다. 로그 레벨과 출력 형식은 앱의 `src/main/resources/logback.xml`에서 설정하세요.
+`vaxcer` 의존성은 런타임에 Logback을 가져옵니다. 설정 파일이 없으면 콘솔에 `INFO` 이상의 로그를 출력합니다. `DEBUG` 로그를 보거나 출력 형식을 바꾸려면 앱에 `src/main/resources/logback.xml`을 추가하세요. 이 파일의 설정이 기본값보다 우선합니다.
 
 다른 SLF4J 2.x 구현체를 쓰려면 앱의 `build.gradle.kts`에서 기본 Logback을 제외하세요. 예를 들어 아래 설정은 앱 실행과 테스트에 `slf4j-simple`을 사용합니다. 앱에 원하는 구현체가 이미 있으면 제외 설정만 추가하세요.
 
