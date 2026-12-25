@@ -25,7 +25,7 @@ public annotation class ApiOperation(
  * By default, omitting [type], [ref], and [content] documents a response without a body.
  * Set [inferReturnType] to infer the body from the return type and `@Produces` for the method's own
  * 2xx status (200 unless set by `@ResponseStatus`). Explicit body settings disable inference.
- * A 1xx, 204, 205, or 304 response has no content, so the document ignores its body settings.
+ * A HEAD operation and a 1xx, 204, 205, or 304 response have no content, so the document ignores their body settings.
  */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)

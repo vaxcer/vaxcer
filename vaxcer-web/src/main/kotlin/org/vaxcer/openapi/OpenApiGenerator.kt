@@ -362,14 +362,14 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             }
         }
         if (handler.function.findAnnotation<RateLimit>() != null && "429" !in responses) {
-            responses["429"] = mapOf(
-                "description" to "Too many requests",
-                "headers" to mapOf(HttpHeader.RETRY_AFTER.fieldName to mapOf(
+            responses["429"] = buildMap {
+                put("description", "Too many requests")
+                put("headers", mapOf(HttpHeader.RETRY_AFTER.fieldName to mapOf(
                     "description" to "Seconds until the current rate limit window ends",
                     "schema" to mapOf("type" to "integer", "minimum" to 1),
-                )),
-                "content" to mapOf("text/plain" to mapOf("schema" to mapOf("type" to "string"))),
-            )
+                )))
+                if (method != HttpMethod.HEAD) put("content", mapOf("text/plain" to mapOf("schema" to mapOf("type" to "string"))))
+            }
         }
         for ((code, response) in documented) {
             responses[code] = documentedResponse(response, handler, method, status)
@@ -386,7 +386,7 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
                 if (header.required) put("required", true)
             }
         })
-        if (!statusAllowsBody(response.status)) return@buildMap
+        if (method == HttpMethod.HEAD || !statusAllowsBody(response.status)) return@buildMap
         val mediaTypes = linkedMapOf<String, ApiContent>()
         if (response.type != Unit::class || response.ref.isNotEmpty()) {
             mediaTypes["application/json"] = ApiContent("application/json", response.type, ref = response.ref)

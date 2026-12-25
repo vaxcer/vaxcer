@@ -2,6 +2,7 @@ package org.vaxcer.openapi
 
 import org.vaxcer.web.annotation.Consumes
 import org.vaxcer.web.annotation.Produces
+import org.vaxcer.web.annotation.RateLimit
 import org.vaxcer.web.annotation.RequestBody
 import org.vaxcer.web.annotation.RequestParam
 import org.vaxcer.web.annotation.ResponseStatus
@@ -30,7 +31,9 @@ import java.nio.file.Path
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 private const val SETTINGS_REF = "#/components/schemas/AccountSettings"
 private const val PROBLEM_REF = "#/components/schemas/SettingsProblem"
@@ -122,6 +125,11 @@ class OpenApiDocumentationTest {
         @ApiResponse(status = 204, ref = PROBLEM_REF)
         @ApiResponse(status = 205, content = [ApiContent("text/plain", String::class)])
         fun unchanged(): Product = error("unused")
+
+        @RateLimit(requests = 60)
+        @ApiResponse(status = 200, description = "Found", type = Product::class, headers = [ApiHeader("ETag")])
+        @ApiResponse(status = 404, description = "Missing", content = [ApiContent("text/plain", String::class)])
+        fun limited(): Product = error("unused")
     }
 
     class SettingsController {
@@ -273,6 +281,21 @@ class OpenApiDocumentationTest {
         assertEquals(mapOf("description" to "No Content", "headers" to etag), response("put", "204"))
         assertEquals(mapOf("description" to "Reset Content"), response("post", "205"))
         assertNull(document["components"])
+    }
+
+    @Test
+    fun `when a route handles GET and HEAD then only GET documents the explicit and rate limit bodies`() {
+        val router = Router()
+        val controller = ResponseController()
+        for (method in listOf(GET, HEAD)) router.documentedRoute(ResponseController::class, method, "/products", controller::limited)
+        val document = OpenApiGenerator().generate(router.routes)
+        fun responses(method: String) = document.at("paths", "/products", method, "responses") as Map<*, *>
+
+        val get = responses("get")
+        assertEquals(setOf("200", "404", "429"), get.keys)
+        assertTrue(get.values.all { "content" in it as Map<*, *> })
+        assertEquals(get.mapValues { (_, response) -> response as Map<*, *> - "content" }, responses("head"))
+        assertNotNull(document.at("paths", "/products", "head", "responses", "429", "headers", "Retry-After"))
     }
 
     @Test
