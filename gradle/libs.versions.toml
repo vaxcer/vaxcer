@@ -36,7 +36,7 @@ spring-boot = "4.2.0"
 kafka = "4.4.0"
 rabbitmq = "5.38.0"
 prometheus = "1.10.0"
-nimbus-jose-jwt = "10.11"
+nimbus-jose-jwt = "10.11.1"
 opentelemetry = "1.68.0"
 
 [libraries]
