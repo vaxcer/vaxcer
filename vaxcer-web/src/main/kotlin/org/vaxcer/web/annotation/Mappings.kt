@@ -123,7 +123,10 @@ public annotation class Consumes(vararg val value: String)
 
 private const val NO_STATUS_CODE = Int.MIN_VALUE
 
-/** Sets the default response status of a handler. Specify either a numeric [code] or a standard [status]. */
+/**
+ * Sets the default response status of a handler. Specify either a numeric [code] or a standard [status].
+ * Registration fails for a 1xx status other than 101, because an interim response cannot complete a request.
+ */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 @MustBeDocumented
@@ -135,10 +138,18 @@ public annotation class ResponseStatus(
 internal fun ResponseStatus.resolveStatus(): HttpStatus {
     if (status == StandardHttpStatus.FROM_CODE) {
         require(code != NO_STATUS_CODE) { "Specify code or status in @ResponseStatus" }
-        return HttpStatus.valueOf(code)
+        return requireFinal(HttpStatus.valueOf(code))
     }
     require(code == NO_STATUS_CODE) { "Specify only one of code and status in @ResponseStatus" }
-    return status.httpStatus
+    return requireFinal(status.httpStatus)
+}
+
+/** Allows 101 because a handler can return `HttpResponse.webSocket`. */
+private fun requireFinal(status: HttpStatus): HttpStatus {
+    require(status.code >= 200 || status.code == 101) {
+        "Interim status ${status.code} in @ResponseStatus cannot complete a request. Use a status of 200 or higher"
+    }
+    return status
 }
 
 /**

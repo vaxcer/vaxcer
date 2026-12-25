@@ -58,7 +58,8 @@ class ResponseStatusTest {
 
     @Test
     fun `when a standard status is selected by number or name then both resolve to the same status`() {
-        for (status in StandardHttpStatus.entries - StandardHttpStatus.FROM_CODE) {
+        val interim = setOf(StandardHttpStatus.CONTINUE, StandardHttpStatus.PROCESSING, StandardHttpStatus.EARLY_HINTS)
+        for (status in StandardHttpStatus.entries - StandardHttpStatus.FROM_CODE - interim) {
             assertSame(status.httpStatus, ResponseStatus(status.httpStatus.code).resolveStatus())
             assertSame(status.httpStatus, ResponseStatus(status = status).resolveStatus())
         }
@@ -77,5 +78,14 @@ class ResponseStatusTest {
         for (invalid in listOf(-1, 0, 99, 600)) {
             assertFailsWith<IllegalArgumentException> { ResponseStatus(invalid).resolveStatus() }
         }
+    }
+
+    @Test
+    fun `when a declared status is interim then resolution rejects it unless it is a protocol upgrade`() {
+        for (code in listOf(100, 102, 103, 199)) {
+            assertFailsWith<IllegalArgumentException> { ResponseStatus(code).resolveStatus() }
+        }
+        assertFailsWith<IllegalArgumentException> { ResponseStatus(status = StandardHttpStatus.EARLY_HINTS).resolveStatus() }
+        assertEquals(101, ResponseStatus(101).resolveStatus().code)
     }
 }

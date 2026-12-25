@@ -22,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
+import org.slf4j.LoggerFactory
 import kotlin.time.Duration
 
 /**
@@ -80,9 +81,10 @@ public class WebHandler(
     }
 
     private suspend fun filterAt(index: Int, request: HttpRequest): HttpResponse {
-        if (index == filters.size) return guarded(request) { dispatch(request) }
+        if (index == filters.size) return requireFinal(request, guarded(request) { dispatch(request) })
         val next = FilterChain { filterAt(index + 1, it) }
-        return filters[index].filter(request, next)
+        // Check each filter, so that outer filters such as the access log see the status that the client receives.
+        return requireFinal(request, filters[index].filter(request, next))
     }
 
     private suspend fun dispatch(request: HttpRequest): HttpResponse =
@@ -120,17 +122,35 @@ public class WebHandler(
 
     private suspend fun handleError(request: HttpRequest, error: Throwable): HttpResponse =
         try {
-            errorHandler.handle(request, error)
+            val response = errorHandler.handle(request, error)
+            if (response.isFinal()) response else {
+                // Do not call the error handler again for its own response.
+                log.error("Error handler returned interim status {}: {} {}", response.status.code, request.method, request.path, error)
+                HttpResponse.status(HttpStatus.INTERNAL_SERVER_ERROR)
+            }
         } catch (_: BlockingWorkerRejectedException) {
             // Advice and custom error handlers can also require a worker. Do not call them again.
             currentCoroutineContext().ensureActive()
             HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE)
         }
 
+    /** A 1xx response does not complete the request, so the client would wait for a final one. */
+    private suspend fun requireFinal(request: HttpRequest, response: HttpResponse): HttpResponse =
+        if (response.isFinal()) response else handleError(
+            request,
+            IllegalStateException("Interim status ${response.status.code} cannot complete a request. Return a status of 200 or higher"),
+        )
+
+    private fun HttpResponse.isFinal(): Boolean = status.code >= 200 || (status.code == 101 && webSocket != null)
+
     /** Handles a GET or HEAD request that matches no route. */
     public fun interface NotFoundHandler {
         /** Returns a response, or null to respond with 404. */
         public suspend fun handle(request: HttpRequest): HttpResponse?
+    }
+
+    private companion object {
+        val log = LoggerFactory.getLogger(WebHandler::class.java)
     }
 
     private class RoutedRequest(
