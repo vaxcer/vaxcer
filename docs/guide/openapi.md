@@ -63,7 +63,7 @@ Vaxcer는 시작할 때 파일을 한 번 읽고 JSON 객체 하나가 들어 �
 
 두 3.2 버전 모두 `itemSchema`로 NDJSON 요청·응답의 각 항목과 SSE 응답의 각 이벤트 형식을 나타냅니다. `HttpMethod.QUERY`로 등록한 라우트는 `query`에, `CONNECT` 라우트는 `additionalOperations.CONNECT`에 들어갑니다.
 
-생성기는 `Flow<T>`의 요소 타입으로 응답 형식을 추론합니다. 일반 스트림에는 기본 형식과 SSE·NDJSON을 기록하고, `Flow<ServerSentEvent<T>>`에는 SSE만 기록합니다. [`@Produces`](./formats)가 있으면 지정한 미디어 타입을 기록합니다. 핸들러에서 `ResponseEntity`의 `Content-Type`으로 형식을 고정했다면 [`@ApiResponse`의 `content`](./openapi-customization#annotations)에 실제 응답 형식을 명시하세요.
+생성기는 `Flow<T>`의 요소 타입으로 응답 형식을 추론합니다. 일반 스트림에는 기본 형식과 JSON 배열·SSE·NDJSON을 기록하고, `Flow<ServerSentEvent<T>>`에는 SSE만 기록합니다. [`@Produces`](./formats)가 있으면 지정한 미디어 타입을 기록합니다. 핸들러에서 `ResponseEntity`의 `Content-Type`으로 형식을 고정했다면 [`@ApiResponse`의 `content`](./openapi-customization#annotations)에 실제 응답 형식을 명시하세요.
 
 컨트롤러 함수는 `operationId`가 `컨트롤러.함수`, 태그가 컨트롤러 이름입니다. 여러 작업의 ID가 겹치면 뒤에 오는 작업에 `컨트롤러.함수_1`처럼 번호를 붙입니다. 다른 함수의 ID와 같은 번호는 건너뜁니다. 람다 라우트는 경로 변수만 자동으로 문서화합니다.
 

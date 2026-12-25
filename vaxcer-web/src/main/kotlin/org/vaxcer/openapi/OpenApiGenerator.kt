@@ -466,8 +466,8 @@ public class OpenApiGenerator(private val specVersion: String, private val info:
             when (element?.classifier) {
                 String::class -> put("text/plain", mapOf("schema" to mapOf("type" to "string")))
                 ByteArray::class -> put("application/octet-stream", mapOf("schema" to binarySchema))
-                else -> put("application/json", mapOf("schema" to mapOf("type" to "array", "items" to item)))
             }
+            put("application/json", mapOf("schema" to mapOf("type" to "array", "items" to item)))
             put("text/event-stream", events)
             put("application/x-ndjson", if (isOpenApi32) mapOf("itemSchema" to item) else emptyMap())
         }

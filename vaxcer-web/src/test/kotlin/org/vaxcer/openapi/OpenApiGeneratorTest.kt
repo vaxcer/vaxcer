@@ -380,8 +380,11 @@ class OpenApiGeneratorTest {
             val doc = OpenApiGenerator(version).generate(router.routes)
             fun content(path: String) = at("paths", path, "get", "responses", "200", "content", source = doc) as Map<*, *>
             for ((path, default) in mapOf("/users" to "application/json", "/text" to "text/plain", "/bytes" to "application/octet-stream")) {
-                assertEquals(listOf(default, "text/event-stream", "application/x-ndjson"), content(path).keys.toList())
+                assertEquals(listOf(default, "application/json", "text/event-stream", "application/x-ndjson").distinct(), content(path).keys.toList())
             }
+            fun array(items: Map<String, Any?>) = mapOf("schema" to mapOf("type" to "array", "items" to items))
+            assertEquals(array(mapOf("type" to "string")), content("/text")["application/json"])
+            assertEquals(array(mapOf("type" to "string", "contentEncoding" to "base64")), content("/bytes")["application/json"])
             if (version == "3.1.0") {
                 assertEquals(emptyMap<String, Any?>(), content("/users")["application/x-ndjson"])
             } else {
