@@ -103,6 +103,7 @@ public class DatabaseClient(public val database: Database) {
      * Runs all queries in [block] in one transaction. On failure, rolls back and rethrows the exception.
      * Joins the current transaction if it belongs to the same database, even inside a transaction on another database.
      * A joined call records events into the joined transaction.
+     * Cancellation during the commit does not interrupt it. The call waits for the commit to finish.
      * Starts `AFTER_COMMIT` event listeners published in the transaction right after the commit, and waits for them after the connection release.
      *
      * Run queries sequentially inside the block. A transaction uses one connection.
@@ -166,7 +167,8 @@ public class DatabaseClient(public val database: Database) {
             val events = PendingEvents(currentCoroutineContext())
             val result = withContext(events) { withTransactionConnection(connection, block) }
             currentCoroutineContext().ensureActive()
-            withContext(driverContext) { connection.commitTransaction().awaitFirstOrNull() }
+            // Cancelling the wait does not undo a commit that the database already received.
+            withContext(NonCancellable) { connection.commitTransaction().awaitFirstOrNull() }
             // Start before cleanup: a cancelled caller can fail the release, but the data is already committed.
             result to events.start()
         }

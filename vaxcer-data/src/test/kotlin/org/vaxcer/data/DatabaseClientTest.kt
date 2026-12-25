@@ -207,6 +207,31 @@ class DatabaseClientTest {
         }
 
         @Test
+        fun `it completes an in-flight commit without a rollback on cancellation`() = runBlocking {
+            val committing = CompletableDeferred<Unit>()
+            val finish = CompletableDeferred<Unit>()
+            var committed = false
+            every { connection.commitTransaction() } returns flow<Void> {
+                committing.complete(Unit)
+                finish.await()
+                committed = true
+            }.asPublisher()
+
+            val job = launch { client.transactional { } }
+            committing.await()
+            job.cancel()
+            finish.complete(Unit)
+            job.join()
+
+            assertTrue(committed)
+            verifySequence {
+                connection.beginTransaction(any<TransactionDefinition>())
+                connection.commitTransaction()
+                connection.close()
+            }
+        }
+
+        @Test
         fun `it reports both failures when commit and rollback fail`() = runBlocking {
             val commitFailure = SQLException("Commit failed", "40001")
             val rollbackFailure = SQLException("Rollback failed", "08003")

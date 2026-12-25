@@ -313,6 +313,7 @@ In this example, `accounts.id` is the primary key. If either account is missing,
 
 - Clients that use the same `Database` pool share one connection inside the block. Functions called from the block participate in the transaction.
 - If an exception escapes the block, vaxcer rolls back the transaction and propagates the exception to the caller.
+- If the calling coroutine is cancelled during the commit, vaxcer waits for the commit to finish and then releases the connection. It does not roll back a successful commit. vaxcer sets no time limit on this wait.
 - Transactions opened on other pools commit or roll back independently.
 - Set the isolation level and read-only flag as in `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`. On H2 and SQL Server, the read-only flag does not prevent writes.
 - Run queries sequentially on the transaction's connection. Avoid running them concurrently from multiple coroutines.
