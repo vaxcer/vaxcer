@@ -26,6 +26,6 @@ password = "${DB_PASSWORD}"
 max-size = 20
 ```
 
-URL을 지정하면 `Database`와 `DatabaseClient`를 주입받을 수 있습니다. 기본 설정에서는 앱을 시작할 때 연결을 열어 DB에 접속할 수 있는지 확인합니다. 확인에 실패하면 앱이 시작되지 않습니다. 이 검사를 건너뛰려면 `vaxcer.data.datasource.fail-fast`를 `false`로 설정하세요. [연결 풀 설정](/reference/configuration#data-datasource)
+URL을 지정하면 `Database`와 `DatabaseClient`를 주입받을 수 있습니다. 기본 설정에서는 앱을 시작할 때 연결을 열어 DB에 접속할 수 있는지 확인합니다. 확인에 실패하면 앱이 시작되지 않습니다. 이 검사를 건너뛰려면 `vaxcer.data.datasource.fail-fast`를 `false`로 설정하세요. [데이터베이스 없이 시작하기](../rdb/#local-startup) · [연결 풀 설정](/reference/configuration#data-datasource)
 
 서버가 시작되기 전에 스키마 변경을 적용하려면 [Flyway를 설정하세요](../flyway).

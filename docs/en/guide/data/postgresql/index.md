@@ -26,6 +26,6 @@ password = "${DB_PASSWORD}"
 max-size = 20
 ```
 
-With the URL set, you can inject `Database` or `DatabaseClient`. By default, vaxcer opens a connection and checks it at startup. If it cannot reach the database, the application fails to start. To skip the startup check, set `vaxcer.data.datasource.fail-fast` to `false`. [Pool and connection settings](/en/reference/configuration#data-datasource)
+With the URL set, you can inject `Database` or `DatabaseClient`. By default, vaxcer opens a connection and checks it at startup. If it cannot reach the database, the application fails to start. To skip the startup check, set `vaxcer.data.datasource.fail-fast` to `false`. [Start without a database](../rdb/#local-startup) · [Pool and connection settings](/en/reference/configuration#data-datasource)
 
 To apply schema changes before the server starts, [configure Flyway](../flyway).

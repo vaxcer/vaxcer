@@ -8,9 +8,11 @@ import org.vaxcer.core.Primary
 import org.vaxcer.core.Qualifier
 import org.vaxcer.core.Vaxel
 import org.junit.jupiter.api.Test
+import kotlin.reflect.KClass
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -152,6 +154,24 @@ class VaxelContainerTest {
         val e = assertFailsWith<NoSuchVaxelException> { container(NeedsMissing::class) }
         assertContains(e.message!!, "NeedsMissing")
         assertContains(e.message!!, "missing")
+    }
+
+    class ModuleClient
+    class NeedsClient(val client: ModuleClient)
+
+    @Test
+    fun `when a module skips a type because its property is absent then the error names the property`() {
+        fun failure(type: KClass<*>) = assertFailsWith<NoSuchVaxelException> {
+            VaxelContainer().apply {
+                assertFalse(hasModuleProperty("data", "client.url", ModuleClient::class))
+                registerClass(type)
+                refresh()
+            }
+        }.message!!
+        assertContains(failure(NeedsClient::class), "client.url")
+        assertFalse("@Component" in failure(NeedsClient::class))
+        assertFalse("client.url" in failure(NeedsMissing::class))
+        assertContains(failure(NeedsMissing::class), "@Component")
     }
 
     class A(val b: B)

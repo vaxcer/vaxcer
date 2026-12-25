@@ -15,7 +15,7 @@ public class DataModule : VaxcerModule {
 
     override fun configure(container: VaxelContainer) {
         val environment = container.environment
-        if (!container.hasModuleProperty(name, "vaxcer.data.datasource.url")) return
+        if (!container.hasModuleProperty(name, "vaxcer.data.datasource.url", Database::class, DatabaseClient::class)) return
 
         container.register(VaxelDefinition("database", Database::class, fallback = true, source = "vaxcer-data") { resolver ->
             val properties = environment.bind<DatabaseProperties>("vaxcer.data.datasource")
