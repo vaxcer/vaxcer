@@ -311,3 +311,16 @@ GraphQL은 기본으로 꺼져 있습니다. GraphQL Java와 `kotlinx-coroutines
 | `vaxcer.csrf.ignored-paths` | 빈 목록 | 검사하지 않을 경로. `*`는 세그먼트 하나, 마지막의 `**`는 나머지 경로 전체와 일치 |
 
 사용 예시는 [CSRF 보호](../guide/security#csrf)를 참고하세요.
+
+## vaxcer.form-login (vaxcer-security) {#form-login-vaxcer-security}
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `vaxcer.form-login.enabled` | `false` | 사용자 이름과 비밀번호 로그인 사용. `vaxcer.session.enabled = true`와 `vaxcer.csrf.enabled = true`가 필요하며 `vaxcer.security.enabled`와 함께 켤 수 없음 |
+| `vaxcer.form-login.login-page` | `/login` | 앱이 제공하는 로그인 페이지 경로 |
+| `vaxcer.form-login.processing-path` | `/login` | 사용자 이름과 비밀번호를 확인하는 `POST` 경로 |
+| `vaxcer.form-login.logout-path` | `/logout` | 로그아웃을 처리하는 `POST` 경로 |
+| `vaxcer.form-login.default-target` | `/` | 보호된 페이지를 거치지 않고 로그인했을 때 이동할 경로 |
+| `vaxcer.form-login.routes` | 빈 목록 | 등록 메서드·경로 패턴별 접근 정책. `vaxcer.security.routes`와 같은 형식 |
+
+[폼 로그인](../guide/security#form-login)

@@ -26,6 +26,24 @@ public class SecurityModule : VaxcerModule {
             }
             container.register(VaxelDefinition("csrfFilter", CsrfFilter::class, source = "vaxcer-security") { CsrfFilter(properties) })
         }
+        if (environment.property<Boolean>("vaxcer.form-login.enabled") == true) {
+            check(environment.property<Boolean>("vaxcer.session.enabled") == true && environment.property<Boolean>("vaxcer.csrf.enabled") == true) {
+                "vaxcer.form-login.enabled = true requires vaxcer.session.enabled = true and vaxcer.csrf.enabled = true"
+            }
+            check(environment.property<Boolean>("vaxcer.security.enabled") != true) {
+                "Enable either vaxcer.form-login or vaxcer.security (JWT). To combine them, register a RouteAccess Vaxel"
+            }
+            container.register(VaxelDefinition("passwordEncoder", BCryptPasswordEncoder::class, fallbackFor = PasswordEncoder::class, source = "vaxcer-security") {
+                BCryptPasswordEncoder()
+            })
+            container.register(VaxelDefinition("formLoginRouteAccess", FormLoginRouteAccess::class, fallbackFor = RouteAccess::class, source = "vaxcer-security") { resolver ->
+                FormLoginRouteAccess(
+                    environment.bind<FormLoginProperties>("vaxcer.form-login"),
+                    resolver.resolve(InjectionPoint(UserDetailsService::class))!!,
+                    resolver.resolve(InjectionPoint(PasswordEncoder::class))!!,
+                )
+            })
+        }
         if (environment.property<Boolean>("vaxcer.security.enabled") != true) return
         container.register(VaxelDefinition("jwtRouteAccess", JwtRouteAccess::class, fallbackFor = RouteAccess::class, source = "vaxcer-security") {
             JwtRouteAccess(environment.bind<SecurityProperties>("vaxcer.security"))

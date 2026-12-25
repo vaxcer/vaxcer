@@ -55,6 +55,15 @@
       "allPublicFields": true
     },
     {
+      "type": "org.vaxcer.security.FormLoginProperties",
+      "allDeclaredConstructors": true,
+      "allPublicConstructors": true,
+      "allDeclaredMethods": true,
+      "allPublicMethods": true,
+      "allDeclaredFields": true,
+      "allPublicFields": true
+    },
+    {
       "type": "org.vaxcer.security.CsrfTokenStore",
       "allDeclaredConstructors": true,
       "allPublicConstructors": true,

@@ -1,10 +1,10 @@
 ---
-description: Protect routes with JWT access tokens, route-specific access policies, and controller annotations, and keep values in HTTP sessions with CSRF protection
+description: Protect routes with JWT access tokens or form login, route-specific access policies, and controller annotations, and keep values in HTTP sessions with CSRF protection
 ---
 
 # Authentication and authorization
 
-Add `vaxcer-security` to protect an API with access tokens issued by an external authorization server. The module also provides [HTTP sessions](#sessions) and [CSRF protection](#csrf) for server-rendered applications.
+Add `vaxcer-security` to protect an API with access tokens issued by an external authorization server. The module also provides [HTTP sessions](#sessions), [CSRF protection](#csrf), and [form login](#form-login) for server-rendered applications.
 
 Authentication and authorization are disabled by default. Put both the enable flag and the route rules under `vaxcer.security`.
 
@@ -258,11 +258,136 @@ ignored-paths = ["/webhooks/**", "/hooks/*/events"]
 
 With the `vaxcer { }` builder, add the filter yourself: `filter(CsrfFilter(CsrfProperties()))`. For `SESSION`, also add a `SessionFilter`.
 
+## Form login {#form-login}
+
+Use form login when users sign in to a small internal tool or an admin console with a user name and a password. Your application supplies the login page and the user lookup. vaxcer checks the password, keeps the user in the session, and applies the access policies.
+
+Form login requires [HTTP sessions](#sessions) and [CSRF protection](#csrf). The application does not start if one of them is off.
+
+```toml
+[vaxcer.session]
+enabled = true
+
+[vaxcer.csrf]
+enabled = true
+
+[vaxcer.form-login]
+enabled = true
+login-page = "/login"
+default-target = "/admin"
+
+[[vaxcer.form-login.routes]]
+method = "GET"
+path = "/admin"
+access = "REQUIRE"
+roles = ["admin"]
+```
+
+Write the rules in `vaxcer.form-login.routes` in the same format as [route access policies](#route-access-policies), or use [`@AccessPolicy`](#access-policy). A configured rule takes precedence. vaxcer denies access to routes without a policy. The login page and the sign-in and sign-out paths need no rule.
+
+### Look up users
+
+Register a `UserDetailsService` Vaxel. Return `null` if the user does not exist or must not sign in, for example because the account is locked.
+
+```kotlin
+data class Account(val id: Long, val passwordHash: String, val role: String)
+
+@Component
+class AccountUsers(private val db: DatabaseClient) : UserDetailsService {
+    override suspend fun findByUsername(username: String): UserDetails? {
+        val account = db.sql("select id, password_hash, role from accounts where username = :username and active = true")
+            .bind("username", username).mapTo<Account>().oneOrNull() ?: return null
+        val principal = SecurityPrincipal(account.id.toString(), scopes = emptySet(), roles = setOf(account.role))
+        return UserDetails(principal, account.passwordHash)
+    }
+}
+```
+
+`currentPrincipalOrNull()` returns this principal on `AUTHENTICATED` and `REQUIRE` routes. The session keeps the scopes and roles from the time of sign-in. If you change a user's roles or lock the account, the change applies at the next sign-in.
+
+Store only password hashes. To create a hash, inject `PasswordEncoder`. Hashing uses the CPU for a long time, so run it in `blocking { }`.
+
+```kotlin
+@Service
+class Accounts(private val passwords: PasswordEncoder) {
+    suspend fun hash(password: String): String = blocking { passwords.encode(password) }
+}
+```
+
+The default `BCryptPasswordEncoder` uses bcrypt with cost 12. It also reads `$2a$`, `$2b$`, and `$2y$` hashes from other bcrypt libraries. bcrypt reads only the first 72 bytes of a password, so `encode` rejects a longer password. Check the length when a user sets a password. To change the cost, register your own Vaxel. Existing hashes keep working.
+
+```kotlin
+@Configuration
+class PasswordConfig {
+    @Vaxel
+    fun passwordEncoder(): PasswordEncoder = BCryptPasswordEncoder(cost = 13)
+}
+```
+
+### Create the login page
+
+The form sends `username`, `password`, and the CSRF token to `processing-path`. After a failed sign-in, vaxcer opens the login page with `?error`.
+
+```kotlin
+@GetMapping("/login")
+suspend fun login(@RequestParam error: String?): View =
+    View("login", "csrfToken" to currentCsrfToken(), "failed" to (error != null))
+```
+
+```html
+<!-- src/main/resources/templates/login.html (Thymeleaf) -->
+<form method="post" action="/login">
+  <p th:if="${failed}" role="alert">Check your user name and password.</p>
+  <input type="hidden" name="_csrf" th:value="${csrfToken}">
+  <label>User name <input name="username" autocomplete="username" required></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+  <button>Sign in</button>
+</form>
+```
+
+To sign out, send a `POST` request with the CSRF token to `logout-path`. vaxcer deletes the session and opens the login page.
+
+### Sign-in behavior
+
+- If a browser opens a protected page without signing in, vaxcer redirects it to the login page. After sign-in, the browser returns to that page. vaxcer saves only targets on the same origin.
+- If the `Accept` header of the request does not contain `text/html` or rejects it with `q=0`, vaxcer returns `401` without a redirect.
+- After sign-in, vaxcer changes the session ID and discards the CSRF token in the session.
+- vaxcer checks a password hash even if the user does not exist, so that the response time does not show which users exist. Password checks run outside the event loop.
+
+vaxcer does not limit failed sign-in attempts. Add a [rate limit](./rate-limiting) to the sign-in path.
+
+| Key | Default | Description |
+|---|---|---|
+| `login-page` | `/login` | The path of your login page |
+| `processing-path` | `/login` | The `POST` path that checks the user name and password |
+| `logout-path` | `/logout` | The `POST` path that signs the user out |
+| `default-target` | `/` | Where to go after sign-in if the user did not open a protected page first |
+| `routes` | None | Access policies by method and path |
+
+You cannot turn on `vaxcer.form-login` and `vaxcer.security` (JWT) together. To use both, register your own `RouteAccess` Vaxel. With the `vaxcer { }` builder, set `routeAccess` and add a `SessionFilter` and a `CsrfFilter`. The builder does not add the sign-in and sign-out routes. Register them in the last `routes { }` block.
+
+```kotlin
+val policy = FormLoginRouteAccess(properties, users)
+
+vaxcer {
+    routeAccess = policy
+    filter(SessionFilter(SessionProperties(), InMemorySessionStore()))
+    filter(CsrfFilter(CsrfProperties()))
+    routes { get("/login") { loginPage() } }
+    // Keep this block last so that it checks the policies of every route.
+    routes {
+        policy.register(this)
+        policy.afterRoutesRegistered()
+    }
+}
+```
+
 ## Error responses
 
 | Status | Cause |
 |---|---|
 | `401` | The token is missing or invalid. The response includes the `WWW-Authenticate: Bearer` header. |
-| `403` | The token is valid but lacks the permissions required for the route. |
+| `401` | With form login, a client that does not accept HTML has not signed in. |
+| `403` | The token is valid, or the user is signed in, but lacks the permissions required for the route. |
 | `403` | The CSRF token is missing or invalid, or the request comes from another origin. |
 | `503` | vaxcer cannot retrieve a key from the public key server. |

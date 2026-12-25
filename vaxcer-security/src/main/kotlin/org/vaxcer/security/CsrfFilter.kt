@@ -100,6 +100,7 @@ public class CsrfFilter(private val properties: CsrfProperties) : WebFilter, Ord
             if (expected == null || submitted == null || !MessageDigest.isEqual(expected.toByteArray(), submitted.toByteArray())) {
                 throw ResponseStatusException(HttpStatus.FORBIDDEN, "Missing or invalid CSRF token")
             }
+            scope.verified = true
         }
         val response = chain.proceed(request)
         // A page that holds the token is for one client, so shared caches must not store it.
@@ -155,7 +156,7 @@ public suspend fun currentCsrfToken(): String =
     (currentRequestContextOrNull()?.get(CSRF_SCOPE_KEY) as? CsrfScope
         ?: error("No CSRF token is available. Set vaxcer.csrf.enabled = true and call this function while a request is handled")).token()
 
-private const val CSRF_SCOPE_KEY = "org.vaxcer.security.csrf"
+internal const val CSRF_SCOPE_KEY = "org.vaxcer.security.csrf"
 
 private fun segments(path: String): List<String> = path.split('/').filter { it.isNotEmpty() }
 
@@ -167,6 +168,10 @@ internal class CsrfScope(private val properties: CsrfProperties, private val coo
     @Volatile
     var issued: String? = null
         private set
+
+    /** True if the filter checked the token of this request. */
+    @Volatile
+    var verified: Boolean = false
 
     /** True if the handler asked for the token. */
     @Volatile

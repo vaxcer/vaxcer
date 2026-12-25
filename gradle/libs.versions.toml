@@ -37,6 +37,7 @@ kafka = "4.4.0"
 rabbitmq = "5.38.0"
 prometheus = "1.10.0"
 nimbus-jose-jwt = "10.11"
+bcrypt = "0.10.2"
 opentelemetry = "1.68.0"
 
 [libraries]
@@ -60,6 +61,7 @@ komapper-dialect-h2-r2dbc = { module = "org.komapper:komapper-dialect-h2-r2dbc",
 kafka-clients = { module = "org.apache.kafka:kafka-clients", version.ref = "kafka" }
 rabbitmq-client = { module = "com.rabbitmq:amqp-client", version.ref = "rabbitmq" }
 nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
+bcrypt = { module = "at.favre.lib:bcrypt", version.ref = "bcrypt" }
 opentelemetry-bom = { module = "io.opentelemetry:opentelemetry-bom", version.ref = "opentelemetry" }
 opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api" }
 opentelemetry-extension-kotlin = { module = "io.opentelemetry:opentelemetry-extension-kotlin" }

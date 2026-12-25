@@ -1,10 +1,10 @@
 ---
-description: JWT 액세스 토큰, 라우트별 접근 정책, 컨트롤러 어노테이션 정책, HTTP 세션, CSRF 보호
+description: JWT 액세스 토큰, 폼 로그인, 라우트별 접근 정책, 컨트롤러 어노테이션 정책, HTTP 세션, CSRF 보호
 ---
 
 # 인증과 인가
 
-외부 인증 서버가 발급한 액세스 토큰으로 API를 보호하려면 `vaxcer-security`를 추가하세요. 이 모듈은 서버에서 화면을 만드는 앱을 위한 [HTTP 세션](#sessions)과 [CSRF 보호](#csrf)도 제공합니다.
+외부 인증 서버가 발급한 액세스 토큰으로 API를 보호하려면 `vaxcer-security`를 추가하세요. 이 모듈은 서버에서 화면을 만드는 앱을 위한 [HTTP 세션](#sessions), [CSRF 보호](#csrf), [폼 로그인](#form-login)도 제공합니다.
 
 인증·인가는 기본으로 꺼져 있습니다. 활성화 설정과 라우트 규칙을 함께 `vaxcer.security` 아래에 두세요.
 
@@ -258,11 +258,136 @@ ignored-paths = ["/webhooks/**", "/hooks/*/events"]
 
 `vaxcer { }` 빌더에서는 `filter(CsrfFilter(CsrfProperties()))`로 필터를 직접 추가하세요. `SESSION` 방식이면 `SessionFilter`도 함께 추가하세요.
 
+## 폼 로그인 {#form-login}
+
+사내 도구나 관리자 화면에서 사용자 이름과 비밀번호로 로그인할 때 사용하세요. 로그인 페이지와 사용자 조회는 앱에서 구현합니다. Vaxcer는 비밀번호를 확인하고, 사용자를 세션에 저장하고, 접근 정책을 적용합니다.
+
+폼 로그인에는 [HTTP 세션](#sessions)과 [CSRF 보호](#csrf)가 필요합니다. 둘 중 하나라도 꺼져 있으면 앱이 시작되지 않습니다.
+
+```toml
+[vaxcer.session]
+enabled = true
+
+[vaxcer.csrf]
+enabled = true
+
+[vaxcer.form-login]
+enabled = true
+login-page = "/login"
+default-target = "/admin"
+
+[[vaxcer.form-login.routes]]
+method = "GET"
+path = "/admin"
+access = "REQUIRE"
+roles = ["admin"]
+```
+
+`vaxcer.form-login.routes`에 [라우트별 접근 정책](#라우트별-접근-정책)과 같은 형식으로 규칙을 쓰거나 [`@AccessPolicy`](#access-policy)를 사용하세요. 같은 라우트에 둘 다 있으면 설정 파일 규칙이 우선합니다. 정책이 없는 라우트는 접근을 거부합니다. 로그인 페이지와 로그인·로그아웃 경로에는 규칙이 필요 없습니다.
+
+### 사용자 조회
+
+`UserDetailsService` Vaxel을 등록하세요. 사용자가 없거나 계정이 잠겨 로그인하면 안 될 때는 `null`을 반환하세요.
+
+```kotlin
+data class Account(val id: Long, val passwordHash: String, val role: String)
+
+@Component
+class AccountUsers(private val db: DatabaseClient) : UserDetailsService {
+    override suspend fun findByUsername(username: String): UserDetails? {
+        val account = db.sql("select id, password_hash, role from accounts where username = :username and active = true")
+            .bind("username", username).mapTo<Account>().oneOrNull() ?: return null
+        val principal = SecurityPrincipal(account.id.toString(), scopes = emptySet(), roles = setOf(account.role))
+        return UserDetails(principal, account.passwordHash)
+    }
+}
+```
+
+`AUTHENTICATED`와 `REQUIRE` 라우트에서 `currentPrincipalOrNull()`을 호출하면 이 사용자 정보를 반환합니다. 세션은 로그인할 때의 스코프와 역할을 유지합니다. 역할을 바꾸거나 계정을 잠그면 다음 로그인부터 적용됩니다.
+
+비밀번호는 해시만 저장하세요. 해시를 만들려면 `PasswordEncoder`를 주입받으세요. 해시 계산은 CPU를 오래 사용하므로 `blocking { }` 안에서 실행하세요.
+
+```kotlin
+@Service
+class Accounts(private val passwords: PasswordEncoder) {
+    suspend fun hash(password: String): String = blocking { passwords.encode(password) }
+}
+```
+
+기본 `BCryptPasswordEncoder`는 비용 12의 bcrypt를 사용합니다. 다른 bcrypt 라이브러리가 만든 `$2a$`, `$2b$`, `$2y$` 해시도 확인할 수 있습니다. bcrypt는 비밀번호의 처음 72바이트만 사용하므로 `encode`는 더 긴 비밀번호를 거부합니다. 비밀번호를 설정할 때 길이를 확인하세요. 비용을 바꾸려면 Vaxel을 직접 등록하세요. 기존 해시도 계속 사용할 수 있습니다.
+
+```kotlin
+@Configuration
+class PasswordConfig {
+    @Vaxel
+    fun passwordEncoder(): PasswordEncoder = BCryptPasswordEncoder(cost = 13)
+}
+```
+
+### 로그인 페이지 만들기
+
+폼은 `username`, `password`와 CSRF 토큰을 `processing-path`로 보냅니다. 로그인에 실패하면 로그인 페이지를 `?error`와 함께 엽니다.
+
+```kotlin
+@GetMapping("/login")
+suspend fun login(@RequestParam error: String?): View =
+    View("login", "csrfToken" to currentCsrfToken(), "failed" to (error != null))
+```
+
+```html
+<!-- src/main/resources/templates/login.html (Thymeleaf) -->
+<form method="post" action="/login">
+  <p th:if="${failed}" role="alert">사용자 이름과 비밀번호를 확인하세요.</p>
+  <input type="hidden" name="_csrf" th:value="${csrfToken}">
+  <label>사용자 이름 <input name="username" autocomplete="username" required></label>
+  <label>비밀번호 <input name="password" type="password" autocomplete="current-password" required></label>
+  <button>로그인</button>
+</form>
+```
+
+로그아웃하려면 CSRF 토큰을 담아 `logout-path`로 `POST` 요청을 보내세요. 세션을 삭제하고 로그인 페이지를 엽니다.
+
+### 로그인 동작
+
+- 로그인하지 않은 브라우저가 보호된 페이지를 열면 로그인 페이지로 이동합니다. 로그인하면 원래 페이지로 돌아갑니다. 같은 출처의 주소만 저장합니다.
+- 요청의 `Accept` 헤더에 `text/html`이 없거나 `q=0`으로 거부하면 이동하지 않고 `401`을 반환합니다.
+- 로그인하면 세션 ID를 바꾸고 세션에 있던 CSRF 토큰을 버립니다.
+- 응답 시간으로 사용자가 있는지 알아낼 수 없도록, 사용자가 없어도 비밀번호 해시를 확인합니다. 비밀번호 확인은 이벤트 루프 밖에서 실행합니다.
+
+로그인 실패 횟수는 제한하지 않습니다. 로그인 경로에 [요청 속도 제한](./rate-limiting)을 추가하세요.
+
+| 키 | 기본값 | 설명 |
+|---|---|---|
+| `login-page` | `/login` | 앱이 제공하는 로그인 페이지 경로 |
+| `processing-path` | `/login` | 사용자 이름과 비밀번호를 확인하는 `POST` 경로 |
+| `logout-path` | `/logout` | 로그아웃을 처리하는 `POST` 경로 |
+| `default-target` | `/` | 보호된 페이지를 거치지 않고 로그인했을 때 이동할 경로 |
+| `routes` | 없음 | 메서드와 경로별 접근 정책 |
+
+`vaxcer.form-login`과 `vaxcer.security`(JWT)는 함께 켤 수 없습니다. 둘 다 사용하려면 `RouteAccess` Vaxel을 직접 등록하세요. `vaxcer { }` 빌더에서는 `routeAccess`를 지정하고 `SessionFilter`와 `CsrfFilter`를 추가하세요. 빌더는 로그인·로그아웃 라우트를 자동으로 등록하지 않으므로 마지막 `routes { }` 블록에서 등록하세요.
+
+```kotlin
+val policy = FormLoginRouteAccess(properties, users)
+
+vaxcer {
+    routeAccess = policy
+    filter(SessionFilter(SessionProperties(), InMemorySessionStore()))
+    filter(CsrfFilter(CsrfProperties()))
+    routes { get("/login") { loginPage() } }
+    // Keep this block last so that it checks the policies of every route.
+    routes {
+        policy.register(this)
+        policy.afterRoutesRegistered()
+    }
+}
+```
+
 ## 오류 응답
 
 | 상태 코드 | 조건 |
 |---|---|
 | `401` | 토큰이 없거나 유효하지 않습니다. 응답에 `WWW-Authenticate: Bearer` 헤더가 포함됩니다. |
-| `403` | 토큰은 유효하지만 라우트에 필요한 권한이 없습니다. |
+| `401` | 폼 로그인에서 HTML을 받지 않는 클라이언트가 로그인하지 않았습니다. |
+| `403` | 토큰이 유효하거나 로그인했지만 라우트에 필요한 권한이 없습니다. |
 | `403` | CSRF 토큰이 없거나 맞지 않습니다. 또는 다른 출처에서 온 요청입니다. |
 | `503` | 공개 키 서버에서 키를 가져올 수 없습니다. |

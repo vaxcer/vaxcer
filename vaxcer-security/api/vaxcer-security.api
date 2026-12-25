@@ -1,3 +1,11 @@
+public final class org/vaxcer/security/BCryptPasswordEncoder : org/vaxcer/security/PasswordEncoder {
+	public fun <init> ()V
+	public fun <init> (I)V
+	public synthetic fun <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun encode (Ljava/lang/String;)Ljava/lang/String;
+	public fun matches (Ljava/lang/String;Ljava/lang/String;)Z
+}
+
 public final class org/vaxcer/security/CsrfFilter : org/vaxcer/core/Ordered, org/vaxcer/web/filter/WebFilter {
 	public fun <init> (Lorg/vaxcer/security/CsrfProperties;)V
 	public fun filter (Lorg/vaxcer/web/http/HttpRequest;Lorg/vaxcer/web/filter/FilterChain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -45,6 +53,35 @@ public final class org/vaxcer/security/CsrfTokenStore : java/lang/Enum {
 	public static fun values ()[Lorg/vaxcer/security/CsrfTokenStore;
 }
 
+public final class org/vaxcer/security/FormLoginProperties {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)Lorg/vaxcer/security/FormLoginProperties;
+	public static synthetic fun copy$default (Lorg/vaxcer/security/FormLoginProperties;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lorg/vaxcer/security/FormLoginProperties;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDefaultTarget ()Ljava/lang/String;
+	public final fun getLoginPage ()Ljava/lang/String;
+	public final fun getLogoutPath ()Ljava/lang/String;
+	public final fun getProcessingPath ()Ljava/lang/String;
+	public final fun getRoutes ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vaxcer/security/FormLoginRouteAccess : org/vaxcer/web/routing/RouteAccess, org/vaxcer/web/routing/RouteContributor {
+	public fun <init> (Lorg/vaxcer/security/FormLoginProperties;Lorg/vaxcer/security/UserDetailsService;Lorg/vaxcer/security/PasswordEncoder;)V
+	public synthetic fun <init> (Lorg/vaxcer/security/FormLoginProperties;Lorg/vaxcer/security/UserDetailsService;Lorg/vaxcer/security/PasswordEncoder;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun afterRoutesRegistered ()V
+	public fun authorize (Lorg/vaxcer/web/http/HttpRequest;Lorg/vaxcer/web/routing/Route;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun register (Lorg/vaxcer/web/routing/RoutesBuilder;)V
+}
+
 public final class org/vaxcer/security/InMemorySessionStore : org/vaxcer/security/SessionStore {
 	public fun create-exY8QGI (Ljava/lang/String;Ljava/util/Map;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -62,6 +99,11 @@ public final class org/vaxcer/security/JwtRouteAccess : org/vaxcer/web/routing/R
 
 public final class org/vaxcer/security/JwtRouteAccessKt {
 	public static final fun currentPrincipalOrNull (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class org/vaxcer/security/PasswordEncoder {
+	public abstract fun encode (Ljava/lang/String;)Ljava/lang/String;
+	public abstract fun matches (Ljava/lang/String;Ljava/lang/String;)Z
 }
 
 public final class org/vaxcer/security/RedisSessionStore : org/vaxcer/security/SessionStore {
@@ -193,5 +235,16 @@ public abstract interface class org/vaxcer/security/SessionStore {
 	public abstract fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun update-exY8QGI (Ljava/lang/String;Ljava/util/Map;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class org/vaxcer/security/UserDetails {
+	public fun <init> (Lorg/vaxcer/security/SecurityPrincipal;Ljava/lang/String;)V
+	public final fun getPasswordHash ()Ljava/lang/String;
+	public final fun getPrincipal ()Lorg/vaxcer/security/SecurityPrincipal;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class org/vaxcer/security/UserDetailsService {
+	public abstract fun findByUsername (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
