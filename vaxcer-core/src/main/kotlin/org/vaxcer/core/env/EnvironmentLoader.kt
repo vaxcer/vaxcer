@@ -226,7 +226,12 @@ public class EnvironmentLoader(
             }
             is TomlArray -> {
                 if (value.isEmpty) into[prefix] = ""
-                for (index in 0 until value.size()) flattenToml("$prefix[$index]", value[index], into)
+                for (index in 0 until value.size()) {
+                    val itemPath = "$prefix[$index]"
+                    val sizeBefore = into.size
+                    flattenToml(itemPath, value[index], into)
+                    require(into.size > sizeBefore) { "List item '$itemPath' must define at least one property" }
+                }
             }
             else -> into[prefix] = value.toString()
         }
@@ -292,7 +297,9 @@ public class EnvironmentLoader(
                 value.forEachIndexed { index, item ->
                     val itemPath = "$prefix[$index]"
                     require(item != null) { "List item '$itemPath' cannot be null" }
+                    val sizeBefore = into.size
                     flattenMap(itemPath, item, into)
+                    require(into.size > sizeBefore) { "List item '$itemPath' must define at least one non-null property" }
                 }
             }
             else -> if (prefix.isNotEmpty()) into[prefix] = value.toString()

@@ -450,10 +450,13 @@ class EnvironmentLoaderTest {
         assertEquals("8080", load("profile.yaml" to "---\nport: 8080\n...")["port"])
         assertEquals(emptyList(), load("profile.yaml" to "")["port"]?.let { listOf(it) } ?: emptyList())
         for ((name, content, detail) in listOf(
+            Triple("profile.toml", "endpoints = [{}, { port = 443 }]", "endpoints[0]"),
             Triple("profile.yaml", "port: 80\nport: 81", ""),
             Triple("profile.yaml", "ports: [80, 443]\n---\nports: [9090]", ""),
             Triple("profile.yaml", "ports: [null]", "ports[0]"),
+            Triple("profile.yaml", "endpoints:\n  - port: null\n  - port: 443", "endpoints[0]"),
             Triple("profile.json", """{"ports": [80, null, 443]}""", "ports[1]"),
+            Triple("profile.json", """{"endpoints": [{}, {"port": 443}]}""", "endpoints[0]"),
             Triple("profile.json", "[1, 2, 3]", ""),
             Triple("profile.xml", "<profile>mixed<port>80</port></profile>", ""),
             Triple("profile.xml", "<!DOCTYPE profile [<!ENTITY xxe \"secret\">]><profile><port>&xxe;</port></profile>", ""),
