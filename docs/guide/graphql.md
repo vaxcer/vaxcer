@@ -17,7 +17,7 @@ dependencies {
 }
 ```
 
-`application.toml`에서 GraphQL을 켜세요. 기본 경로는 `/graphql`입니다.
+`profile.toml`에서 GraphQL을 켜세요. 기본 경로는 `/graphql`입니다.
 
 ```toml
 [vaxcer.graphql]

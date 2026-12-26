@@ -4,7 +4,7 @@ description: Choose which startup messages to log and add a message when the app
 
 # Startup logs
 
-Use `vaxcer.startup.exclude` in `application.toml` to hide individual startup messages. For example, omit active profiles and the route count with this setting.
+Use `vaxcer.startup.exclude` in `profile.toml` to hide individual startup messages. For example, omit active profiles and the route count with this setting.
 
 ```toml
 [vaxcer.startup]

@@ -8,7 +8,7 @@ All framework configuration keys start with `vaxcer.`.
 
 ## vaxcer.env {#env}
 
-In a TOML file, each entry under `[vaxcer.env]` binds a property path to an environment variable. [Bind a named environment variable](../guide/configuration#env-bindings)
+In a configuration file, each entry under `vaxcer.env` binds a property path to an environment variable. [Bind a named environment variable](../guide/configuration#env-bindings)
 
 | Option | Default | Description |
 |---|---|---|

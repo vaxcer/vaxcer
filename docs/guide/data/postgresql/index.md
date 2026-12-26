@@ -14,7 +14,7 @@ description: PostgreSQL 연결 풀을 설정하고 Vaxcer, Exposed, Komapper로 
 
 ## 연결 설정
 
-선택한 가이드의 의존성을 추가하고 `src/main/resources/application.toml`에 접속 정보를 지정하세요. 아래 예제는 로컬 PostgreSQL의 `app` 데이터베이스에 접속합니다. 앱을 시작하기 전에 `DB_PASSWORD` 환경 변수에 `app` 계정의 비밀번호를 설정하세요.
+선택한 가이드의 의존성을 추가하고 `src/main/resources/profile.toml`에 접속 정보를 지정하세요. 아래 예제는 로컬 PostgreSQL의 `app` 데이터베이스에 접속합니다. 앱을 시작하기 전에 `DB_PASSWORD` 환경 변수에 `app` 계정의 비밀번호를 설정하세요.
 
 ```toml
 [vaxcer.data.datasource]

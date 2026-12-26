@@ -14,7 +14,7 @@ description: MySQL과 MariaDB의 R2DBC 연결 주소를 설정하고 Vaxcer, Exp
 
 ## 연결 설정
 
-선택한 가이드에서 DB에 맞는 의존성을 추가하세요. `src/main/resources/application.toml`의 `vaxcer.data.datasource.url`에는 드라이버에 맞는 주소를 사용합니다.
+선택한 가이드에서 DB에 맞는 의존성을 추가하세요. `src/main/resources/profile.toml`의 `vaxcer.data.datasource.url`에는 드라이버에 맞는 주소를 사용합니다.
 
 | DB | 로컬 `app` 데이터베이스의 URL |
 | --- | --- |

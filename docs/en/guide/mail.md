@@ -17,7 +17,7 @@ dependencies {
 
 ## Configure SMTP {#configure}
 
-Set the SMTP hostname in `application.toml` to register the default `MailSender`. The example reads the password directly from `SMTP_PASSWORD` without expanding placeholders in its value. Omit both credentials if your SMTP relay accepts unauthenticated connections.
+Set the SMTP hostname in `profile.toml` to register the default `MailSender`. The example reads the password directly from `SMTP_PASSWORD` without expanding placeholders in its value. Omit both credentials if your SMTP relay accepts unauthenticated connections.
 
 ```toml
 [vaxcer.mail]

@@ -16,7 +16,7 @@ Libraries that only need the messaging interfaces can depend on `vaxcer-core`.
 
 ## Connect to a broker
 
-To enable the Kafka module, set `bootstrap-servers` in the working directory’s `config/application.toml`. This example uses a local broker on port `9092`.
+To enable the Kafka module, set `bootstrap-servers` in the working directory’s `config/profile.toml`. This example uses a local broker on port `9092`.
 
 ```toml
 [vaxcer.data.kafka]

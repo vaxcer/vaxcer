@@ -103,7 +103,7 @@ JDK 25에서 JLine의 네이티브 접근 경고가 표시될 수 있습니다. 
 
 ## 실행 중인 앱의 서비스 공유하기
 
-`runVaxcer`로 시작하는 앱에서는 `application-dev.toml` 같은 로컬 프로필에 다음 설정을 추가하세요.
+`runVaxcer`로 시작하는 앱에서는 `profile-dev.toml` 같은 로컬 프로필에 다음 설정을 추가하세요.
 
 ```toml
 [vaxcer.shell]

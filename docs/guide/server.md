@@ -4,7 +4,7 @@ description: Netty 전송 방식, 연결 타임아웃, HTTPS, HTTP/2, 응답 압
 
 # 서버 운영
 
-서버 설정은 `application.toml`의 `[vaxcer.server]` 아래에 둡니다. 키와 기본값 전체는 [설정 레퍼런스](../reference/configuration#server)에 있습니다.
+서버 설정은 `profile.toml`의 `[vaxcer.server]` 아래에 둡니다. 키와 기본값 전체는 [설정 레퍼런스](../reference/configuration#server)에 있습니다.
 
 `runVaxcer<App>()`는 앱과 Netty 서버를 함께 시작합니다. 람다 라우트만 구성할 때는 `vaxcer { … }.start()`로 서버를 시작할 수 있습니다.
 
@@ -24,7 +24,7 @@ dependencies {
 
 JDK 25에서 Netty가 네이티브 라이브러리를 로드할 때 `System::load` 경고가 표시될 수 있습니다. 클래스패스로 실행하는 앱에서 네이티브 접근을 허용하려면 JVM 옵션에 `--enable-native-access=ALL-UNNAMED`를 추가하세요. 이 권한은 클래스패스 전체에 적용됩니다. [JDK 네이티브 접근 설정](https://docs.oracle.com/en/java/javase/25/core/restricted-methods.html)
 
-NIO만 쓰는 앱은 `application.toml`에 전송 방식을 지정하세요.
+NIO만 쓰는 앱은 `profile.toml`에 전송 방식을 지정하세요.
 
 ```toml
 [vaxcer.server]
@@ -44,7 +44,7 @@ dependencies {
 
 ## 서버 전체의 동시 요청 수 제한 {#concurrency}
 
-DB나 외부 API가 느려질 때 처리 중인 요청이 계속 쌓이면 `application.toml`에서 서버 전체의 동시 요청 수를 제한하세요.
+DB나 외부 API가 느려질 때 처리 중인 요청이 계속 쌓이면 `profile.toml`에서 서버 전체의 동시 요청 수를 제한하세요.
 
 ```toml
 [vaxcer.server]

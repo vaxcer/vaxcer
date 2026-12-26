@@ -4,7 +4,7 @@ description: Netty transport selection, connection timeouts, HTTPS, HTTP/2, resp
 
 # Running the server
 
-Server settings go under `[vaxcer.server]` in `application.toml`. The [configuration reference](../reference/configuration#server) lists every key and default.
+Server settings go under `[vaxcer.server]` in `profile.toml`. The [configuration reference](../reference/configuration#server) lists every key and default.
 
 `runVaxcer<App>()` starts the application and its Netty server. For a server with only lambda routes, call `vaxcer { … }.start()`.
 
@@ -24,7 +24,7 @@ If an explicitly selected transport is unavailable, the server fails to start. T
 
 On JDK 25, loading Netty's native libraries can produce a `System::load` warning. For a classpath application, add `--enable-native-access=ALL-UNNAMED` to the JVM options to permit native access for the entire classpath. [JDK native access settings](https://docs.oracle.com/en/java/javase/25/core/restricted-methods.html)
 
-For an NIO-only app, set the transport in `application.toml`.
+For an NIO-only app, set the transport in `profile.toml`.
 
 ```toml
 [vaxcer.server]
@@ -44,7 +44,7 @@ dependencies {
 
 ## Limit concurrent requests across the server {#concurrency}
 
-If requests accumulate when a database or external API slows down, set a server-wide limit in `application.toml`.
+If requests accumulate when a database or external API slows down, set a server-wide limit in `profile.toml`.
 
 ```toml
 [vaxcer.server]

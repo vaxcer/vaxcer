@@ -16,7 +16,7 @@ implementation("org.vaxcer:vaxcer-data-kafka:1.5.0")
 
 ## 브로커 연결
 
-Kafka 모듈을 켜려면 실행 디렉터리의 `config/application.toml`에 `bootstrap-servers`를 지정하세요. 예제에서는 로컬 브로커의 포트가 `9092`입니다.
+Kafka 모듈을 켜려면 실행 디렉터리의 `config/profile.toml`에 `bootstrap-servers`를 지정하세요. 예제에서는 로컬 브로커의 포트가 `9092`입니다.
 
 ```toml
 [vaxcer.data.kafka]

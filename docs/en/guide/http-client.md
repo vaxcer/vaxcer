@@ -236,7 +236,7 @@ val client = WebClient.create(
 
 ## Configuration
 
-To configure the default client, set these values in `src/main/resources/application.toml`. The example shows the defaults.
+To configure the default client, set these values in `src/main/resources/profile.toml`. The example shows the defaults.
 
 ```toml
 [vaxcer.http.client]

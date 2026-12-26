@@ -17,7 +17,7 @@ dependencies {
 
 ## SMTP 설정하기 {#configure}
 
-`application.toml`에 SMTP 호스트 이름을 지정하면 기본 `MailSender`가 등록됩니다. 아래 예제는 `SMTP_PASSWORD` 환경 변수에서 비밀번호를 읽습니다. 비밀번호에 플레이스홀더가 있어도 그대로 사용합니다. SMTP 릴레이에서 인증이 필요 없다면 사용자 이름과 비밀번호를 모두 생략하세요.
+`profile.toml`에 SMTP 호스트 이름을 지정하면 기본 `MailSender`가 등록됩니다. 아래 예제는 `SMTP_PASSWORD` 환경 변수에서 비밀번호를 읽습니다. 비밀번호에 플레이스홀더가 있어도 그대로 사용합니다. SMTP 릴레이에서 인증이 필요 없다면 사용자 이름과 비밀번호를 모두 생략하세요.
 
 ```toml
 [vaxcer.mail]

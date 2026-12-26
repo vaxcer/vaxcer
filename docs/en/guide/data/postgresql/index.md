@@ -14,7 +14,7 @@ description: Configure a PostgreSQL connection pool for vaxcer, Exposed, or Koma
 
 ## Configure the connection
 
-Add the dependencies from the guide you selected. Set the connection details in `src/main/resources/application.toml`. This example connects to the `app` database on a local PostgreSQL server. Before starting the application, set the `DB_PASSWORD` environment variable to the password for the `app` account.
+Add the dependencies from the guide you selected. Set the connection details in `src/main/resources/profile.toml`. This example connects to the `app` database on a local PostgreSQL server. Before starting the application, set the `DB_PASSWORD` environment variable to the password for the `app` account.
 
 ```toml
 [vaxcer.data.datasource]

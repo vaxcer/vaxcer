@@ -532,6 +532,36 @@
       "glob": "META-INF/vaxcer/configuration-metadata.json"
     },
     {
+      "glob": "profile.toml"
+    },
+    {
+      "glob": "profile-*.toml"
+    },
+    {
+      "glob": "profile.yaml"
+    },
+    {
+      "glob": "profile-*.yaml"
+    },
+    {
+      "glob": "profile.yml"
+    },
+    {
+      "glob": "profile-*.yml"
+    },
+    {
+      "glob": "profile.json"
+    },
+    {
+      "glob": "profile-*.json"
+    },
+    {
+      "glob": "profile.xml"
+    },
+    {
+      "glob": "profile-*.xml"
+    },
+    {
       "glob": "application.toml"
     },
     {

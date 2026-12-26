@@ -12,7 +12,7 @@ dependencies {
 }
 ```
 
-Diagnostics are off by default. Add the following setting to `application-dev.toml` for local development.
+Diagnostics are off by default. Add the following setting to `profile-dev.toml` for local development.
 
 ```toml
 [vaxcer.devtools]

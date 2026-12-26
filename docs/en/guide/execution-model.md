@@ -34,7 +34,7 @@ suspend fun reportSize(): Map<String, Long> {
 
 ### Limit the worker queue
 
-By default, up to 64 blocking tasks run at once. Other tasks wait without a limit on queue size or wait time. To limit the queue, set `max-pending` and `queue-timeout` in `application.toml`.
+By default, up to 64 blocking tasks run at once. Other tasks wait without a limit on queue size or wait time. To limit the queue, set `max-pending` and `queue-timeout` in `profile.toml`.
 
 ```toml
 [vaxcer.blocking]

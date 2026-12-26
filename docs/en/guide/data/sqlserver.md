@@ -8,7 +8,7 @@ This example connects to the `app` database on a local SQL Server instance. To r
 
 ## Configure the connection {#connection}
 
-Add the dependencies for your chosen API to `build.gradle.kts`. Configure the connection in `src/main/resources/application.toml`.
+Add the dependencies for your chosen API to `build.gradle.kts`. Configure the connection in `src/main/resources/profile.toml`.
 
 ```toml
 [vaxcer.data.datasource]

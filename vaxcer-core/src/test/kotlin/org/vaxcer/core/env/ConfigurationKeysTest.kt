@@ -13,8 +13,8 @@ class ConfigurationKeysTest {
     @Test
     fun `a typo identifies the source and suggests the closest sibling`() {
         assertEquals(
-            "Unknown property 'vaxcer.health.enabld' in classpath:application.toml. Did you mean 'vaxcer.health.enabled'?",
-            keys.warning("vaxcer.health.enabld", "classpath:application.toml"),
+            "Unknown property 'vaxcer.health.enabld' in classpath:profile.toml. Did you mean 'vaxcer.health.enabled'?",
+            keys.warning("vaxcer.health.enabld", "classpath:profile.toml"),
         )
         assertEquals(
             "Unknown property 'vaxcer.data.datasource.urll' in system properties. Did you mean 'vaxcer.data.datasource.url'?",

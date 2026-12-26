@@ -31,7 +31,7 @@ service Echo {
 }
 ```
 
-`application.toml`에 서버 주소와 `echo` 클라이언트를 설정하세요. 이 예제는 같은 컴퓨터에서 암호화 없이 통신합니다.
+`profile.toml`에 서버 주소와 `echo` 클라이언트를 설정하세요. 이 예제는 같은 컴퓨터에서 암호화 없이 통신합니다.
 
 ```toml
 [vaxcer.grpc]
@@ -90,7 +90,7 @@ fun main() {
 
 ## HTTP/2 포트 공유하기 {#shared-port}
 
-`application.toml`에서 서버 설정을 다음과 같이 바꾸세요. 클라이언트의 `target`도 `127.0.0.1:8080`과 같은 HTTP 서버 주소로 바꾸세요.
+`profile.toml`에서 서버 설정을 다음과 같이 바꾸세요. 클라이언트의 `target`도 `127.0.0.1:8080`과 같은 HTTP 서버 주소로 바꾸세요.
 
 ```toml
 [vaxcer.server.http2]

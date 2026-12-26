@@ -34,7 +34,7 @@ suspend fun reportSize(): Map<String, Long> {
 
 ### 워커 대기열 제한
 
-기본 설정에서는 블로킹 작업을 최대 64개까지 동시에 실행합니다. 나머지 작업은 대기 개수와 시간에 제한 없이 기다립니다. 대기열을 제한하려면 `application.toml`에 `max-pending`과 `queue-timeout`을 설정하세요.
+기본 설정에서는 블로킹 작업을 최대 64개까지 동시에 실행합니다. 나머지 작업은 대기 개수와 시간에 제한 없이 기다립니다. 대기열을 제한하려면 `profile.toml`에 `max-pending`과 `queue-timeout`을 설정하세요.
 
 ```toml
 [vaxcer.blocking]

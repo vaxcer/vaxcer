@@ -79,7 +79,7 @@ Windows PowerShell에서는 마지막 줄 대신 `.\gradlew.bat run`을 실행�
 vaxcer new orders --package com.example.orders --features postgres,redis,security,openapi,ksp
 ```
 
-CLI는 선택한 의존성과 설정 예제를 추가합니다. 연결 정보는 `src/main/resources/application.toml`에서 지정하세요.
+CLI는 선택한 의존성과 설정 예제를 추가합니다. 연결 정보는 `src/main/resources/profile.toml`에서 지정하세요.
 
 | 기능 | 실행 전 확인할 내용 |
 | --- | --- |

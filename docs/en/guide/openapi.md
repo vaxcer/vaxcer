@@ -4,9 +4,9 @@ description: Serve a classpath JSON contract or generate an OpenAPI 3.1 or 3.2 d
 
 # OpenAPI documents
 
-The `vaxcer` dependency includes OpenAPI support through `vaxcer-web`. Set `vaxcer.openapi.enabled` to `true` in `application.toml`. At startup, vaxcer generates the document from the registered routes and caches it for subsequent requests.
+The `vaxcer` dependency includes OpenAPI support through `vaxcer-web`. Set `vaxcer.openapi.enabled` to `true` in `profile.toml`. At startup, vaxcer generates the document from the registered routes and caches it for subsequent requests.
 
-Set `spec-version` in `application.toml` to `"3.1.0"` (the default), `"3.2.0"`, or `"3.2.1"`. Both 3.2 versions support the same features. Use `version` for your application's API version.
+Set `spec-version` in `profile.toml` to `"3.1.0"` (the default), `"3.2.0"`, or `"3.2.1"`. Both 3.2 versions support the same features. Use `version` for your application's API version.
 
 ```toml
 [vaxcer.openapi]
@@ -27,7 +27,7 @@ When Vaxcer omits 3.2-only entries from a 3.1.0 document, it logs their location
 
 ## Serve an existing JSON contract
 
-Put the JSON document in `src/main/resources/contracts/orders.json` and set its classpath location in `application.toml`.
+Put the JSON document in `src/main/resources/contracts/orders.json` and set its classpath location in `profile.toml`.
 
 ```toml
 [vaxcer.openapi]

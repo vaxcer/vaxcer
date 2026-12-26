@@ -8,7 +8,7 @@ description: vaxcer 버전별 주요 변경 사항과 업그레이드할 때 바
 
 | 버전 | 주요 변경 사항 |
 |---|---|
-| [1.5.0](./releases/v1-5-0){#v1-5-0} | 패키지를 `org.vaxcer`로 변경, [JSON 코덱을 `kotlinx.serialization`으로 변경](./releases/v1-5-0#json), 프로젝트 CLI와 워커 모드, H2·SQL Server·Oracle 지원, 페이지 조회와 SQL 스트리밍, HTTP 클라이언트의 NDJSON·SSE, KSP 빌드 검사, API 버전, 재시도와 서킷 브레이커, 작업 잠금 |
+| [1.5.0](./releases/v1-5-0){#v1-5-0} | 패키지를 `org.vaxcer`로 변경, `profile.{toml,yaml,json,xml}` 설정 파일, [JSON 코덱을 `kotlinx.serialization`으로 변경](./releases/v1-5-0#json), 프로젝트 CLI와 워커 모드, H2·SQL Server·Oracle 지원, 페이지 조회와 SQL 스트리밍, HTTP 클라이언트의 NDJSON·SSE, KSP 빌드 검사, API 버전, 재시도와 서킷 브레이커, 작업 잠금 |
 | [1.4.1](./releases/v1-4-1){#v1-4-1} | Maven 그룹이 `org.vaxcer`로 바뀌었습니다. 모듈 이름과 Kotlin 패키지는 그대로입니다. |
 | [1.4.0](./releases/v1-4-0){#v1-4-0} | XML·YAML·CSV 등 요청과 응답 형식, OpenAPI 3.2, Flyway 마이그레이션, HTTP 파라미터 검증 |
 | [1.3.0](./releases/v1-3-0){#v1-3-0} | 최소 Java 버전이 25로 올라가고 설정 키와 모듈 이름이 바뀌었습니다. |

@@ -187,7 +187,7 @@ Run `./gradlew dependencies --configuration runtimeClasspath` to check which pro
 
 ## Configuration file
 
-Set the port in `src/main/resources/application.toml`.
+Set the port in `src/main/resources/profile.toml`.
 
 ```toml
 [vaxcer.server]
