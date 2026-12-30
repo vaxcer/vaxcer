@@ -44,6 +44,8 @@ public data class RetryPolicy(
  *
  * A `Retry-After` value, in seconds or as an HTTP date, replaces the computed delay. If that delay exceeds
  * [RetryPolicy.maxBackoff], the interceptor returns the response without another attempt.
+ *
+ * Each attempt gets its own copy of the request, so changes made by inner interceptors do not reach the next attempt.
  */
 public class RetryInterceptor internal constructor(
     private val policy: RetryPolicy,
@@ -53,11 +55,11 @@ public class RetryInterceptor internal constructor(
     public constructor(policy: RetryPolicy = RetryPolicy()) : this(policy, Random.Default)
 
     override suspend fun intercept(request: ClientRequest, next: ClientExchange): ClientResponse {
-        if (request.method !in policy.methods) return next.proceed(request)
+        if (request.method !in policy.methods) return next.proceed(request.copyRequest())
         var attempt = 1
         while (true) {
             val wait = try {
-                val response = next.proceed(request)
+                val response = next.proceed(request.copyRequest(request.resendCount + attempt - 1))
                 if (attempt == policy.maxAttempts || response.status.code !in policy.statuses) return response
                 val retryAfter = retryAfter(response.headers[HttpHeader.RETRY_AFTER])
                 if (retryAfter != null && retryAfter > policy.maxBackoff) return response

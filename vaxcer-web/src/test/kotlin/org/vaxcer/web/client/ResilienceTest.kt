@@ -5,6 +5,7 @@ import org.vaxcer.web.http.HttpStatus
 import org.vaxcer.web.json.KotlinxJsonCodec
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -53,6 +54,29 @@ class ResilienceTest {
         assertEquals(200, retry.intercept(client.get("/items"), script).status.code)
         assertEquals(3, script.calls)
         assertEquals(300, currentTime)
+    }
+
+    @Test
+    fun `when attempts change their requests then every attempt of concurrent calls starts from the original settings`() = runTest {
+        val retry = RetryInterceptor(RetryPolicy(maxAttempts = 3), noJitter)
+        val request = client.put("/items").query("page", 1).header("X-Tenant", "t1").timeout(3.seconds)
+            .body("original".encodeToByteArray(), "text/plain")
+        val resendCounts = mutableListOf<Int>()
+        val exchange = ClientExchange { attempt ->
+            resendCounts += attempt.resendCount
+            assertEquals("PUT https://api.example.com/items?page=1", "${attempt.method} ${attempt.url}")
+            assertEquals(listOf("t1", "text/plain", null), listOf("X-Tenant", "Content-Type", "traceparent").map(attempt::headerValue))
+            assertEquals(3.seconds, attempt.timeout)
+            assertEquals("original", attempt.body?.decodeToString())
+            attempt.query("page", 2).header("X-Tenant", "t2").header("traceparent", "stale").timeout(9.seconds)
+                .body("changed".encodeToByteArray(), "application/json")
+            response(if (attempt.resendCount < 2) 503 else 200)
+        }
+
+        val calls = List(2) { async { retry.intercept(request, exchange).status.code } }
+        assertEquals(listOf(200, 200), calls.awaitAll())
+        // Backoff on the virtual clock interleaves the two calls.
+        assertEquals(listOf(0, 0, 1, 1, 2, 2), resendCounts)
     }
 
     @Test

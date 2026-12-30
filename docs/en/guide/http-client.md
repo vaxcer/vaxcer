@@ -168,7 +168,7 @@ Each collection runs the interceptors and sends a new request. The default `Acce
 
 ## Interceptors
 
-To add a header to every call or to time calls, register a `ClientInterceptor` as a Vaxel. It applies to the default `WebClient` and the `@HttpClient` proxies that use it. Multiple interceptors run in `@Order` order, and the first one wraps the others.
+To add a header once per call or measure the total time including retries, register a `ClientInterceptor` as a Vaxel. It applies to the default `WebClient` and the `@HttpClient` proxies that use it.
 
 ```kotlin
 @Service
@@ -180,7 +180,9 @@ class ApiKeyInterceptor(@Value("\${payments.api-key}") private val apiKey: Strin
 }
 ```
 
-Clients created with `withBaseUrl` and `withHeader` use the same interceptors. The [distributed tracing](./tracing) module adds the `traceparent` header this way.
+To sign each attempt with a fresh timestamp, implement `ClientAttemptInterceptor` and register it as a Vaxel. It has the same `intercept` method. Read `request.resendCount` to identify the attempt. The first attempt has a count of 0. Each retry starts with a fresh copy of the request, so a header or query parameter you add to one attempt does not carry over to the next.
+
+Clients created with `withBaseUrl` and `withHeader` use the same interceptors. The [distributed tracing](./tracing) module adds a new `traceparent` header for each attempt.
 
 ## Retries and circuit breakers {#resilience}
 
@@ -223,9 +225,16 @@ Connection errors and response timeouts always count as failures. A response cou
 
 ### Order of execution
 
-Retries run outside the circuit breaker. The circuit breaker counts the failure of each attempt, and an open circuit stops the remaining retries. Both run inside the application's `ClientInterceptor`s. An application interceptor runs once per call, however many attempts the call takes.
+The default client runs interceptors in this order.
 
-To use them with a separate client, pass the interceptors yourself.
+1. A `ClientInterceptor` runs once per call.
+2. `RetryInterceptor` starts the first attempt and any retries.
+3. `CircuitBreakerInterceptor` counts failures for each attempt. An open circuit stops the remaining retries.
+4. A `ClientAttemptInterceptor` runs for each attempt that the circuit breaker allows. It runs once when retries are off.
+
+The client skips disabled features. Within each group, the interceptor with the lowest `@Order` or `Ordered.order` value wraps the others.
+
+For a separate client, `WebClient.create` uses the list order you supply. Place attempt interceptors after the retry and circuit breaker interceptors.
 
 ```kotlin
 val client = WebClient.create(

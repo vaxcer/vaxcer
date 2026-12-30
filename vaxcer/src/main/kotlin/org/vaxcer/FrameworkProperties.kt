@@ -1,8 +1,11 @@
 package org.vaxcer
 
 import org.vaxcer.core.convert.DataSize
+import org.vaxcer.core.sortedByOrder
 import org.vaxcer.runtime.BlockingDispatcher
 import org.vaxcer.runtime.BlockingMonitor
+import org.vaxcer.web.client.ClientAttemptInterceptor
+import org.vaxcer.web.client.ClientInterceptor
 import org.vaxcer.web.cors.CorsConfig
 import org.vaxcer.web.filter.ForwardedHeadersFilter
 import org.vaxcer.web.http.HttpMethod
@@ -244,10 +247,18 @@ internal data class HttpClientProperties(
     internal fun toOptions() =
         org.vaxcer.web.client.WebClientOptions(connectTimeout, readTimeout, propagateRequestId, followRedirects, maxResponseSize.bytes)
 
-    /** Retry runs outside the circuit breaker, so an open circuit ends the retries. Both run after application interceptors. */
-    internal fun resilienceInterceptors(): List<org.vaxcer.web.client.ClientInterceptor> = buildList {
-        if (retry.enabled) add(org.vaxcer.web.client.RetryInterceptor(retry.toPolicy()))
-        if (circuitBreaker.enabled) add(org.vaxcer.web.client.CircuitBreakerInterceptor(circuitBreaker.toPolicy()))
+    /**
+     * Retry runs outside the circuit breaker, so an open circuit ends the retries. [ClientAttemptInterceptor]s run inside both,
+     * and other [registered] interceptors run outside both. `@Order` applies within each group.
+     */
+    internal fun interceptors(registered: List<ClientInterceptor>): List<ClientInterceptor> {
+        val (perAttempt, perCall) = registered.sortedByOrder().partition { it is ClientAttemptInterceptor }
+        return buildList {
+            addAll(perCall)
+            if (retry.enabled) add(org.vaxcer.web.client.RetryInterceptor(retry.toPolicy()))
+            if (circuitBreaker.enabled) add(org.vaxcer.web.client.CircuitBreakerInterceptor(circuitBreaker.toPolicy()))
+            addAll(perAttempt)
+        }
     }
 }
 

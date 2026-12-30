@@ -64,10 +64,22 @@ public data class WebClientOptions(
 /**
  * Wraps each request that a [WebClient] sends. Use it to add headers, measure calls, or propagate trace context.
  * Interceptors run in list order, the first one outermost.
+ *
+ * As a Vaxel, it runs once per call to the default client, outside retries. Implement [ClientAttemptInterceptor] to run for each attempt.
  */
 public fun interface ClientInterceptor {
     public suspend fun intercept(request: ClientRequest, next: ClientExchange): ClientResponse
 }
+
+/**
+ * A [ClientInterceptor] that the default client runs for each attempt, inside retries and the circuit breaker.
+ * It runs once if the call is not retried, and does not run for a request that an open circuit rejects.
+ * [ClientRequest.resendCount] identifies the attempt. Changes to the request do not carry over to the next attempt.
+ *
+ * This type only affects Vaxels of the default client. [WebClient.create] keeps the order of its list, so place
+ * attempt interceptors after [RetryInterceptor] and [CircuitBreakerInterceptor] there.
+ */
+public fun interface ClientAttemptInterceptor : ClientInterceptor
 
 public fun interface ClientExchange {
     public suspend fun proceed(request: ClientRequest): ClientResponse
@@ -219,6 +231,10 @@ public class ClientRequest internal constructor(
     internal var timeout: Duration? = null
         private set
 
+    /** The number of times [RetryInterceptor] has resent this request. The first attempt has 0. */
+    public var resendCount: Int = 0
+        private set
+
     public fun header(name: String, value: String): ClientRequest = apply { headers[name] = value }
     public fun header(header: HttpHeader, value: String): ClientRequest = header(header.fieldName, value)
 
@@ -342,10 +358,11 @@ public class ClientRequest internal constructor(
         }
     }
 
-    private fun copyRequest(): ClientRequest = ClientRequest(client, method, path, headers.copy()).also { copy ->
+    internal fun copyRequest(resendCount: Int = this.resendCount): ClientRequest = ClientRequest(client, method, path, headers.copy()).also { copy ->
         copy.query.addAll(query)
         copy.body = body
         copy.timeout = timeout
+        copy.resendCount = resendCount
     }
 
     /** Returns null on 404. Other non-2xx responses raise [WebClientResponseException]. */

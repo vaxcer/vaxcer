@@ -168,7 +168,7 @@ suspend fun firstPrices(client: WebClient): List<ServerSentEvent<Price>> =
 
 ## 인터셉터
 
-모든 호출에 헤더를 붙이거나 호출 시간을 재려면 `ClientInterceptor`를 Vaxel로 등록하세요. 기본 `WebClient`와 이를 쓰는 `@HttpClient` 프록시에 적용됩니다. 여러 개면 `@Order` 순서대로 실행하며, 먼저 실행하는 인터셉터가 바깥쪽에서 감쌉니다.
+호출마다 한 번 헤더를 붙이거나 재시도를 포함한 전체 시간을 재려면 `ClientInterceptor`를 Vaxel로 등록하세요. 기본 `WebClient`와 이를 쓰는 `@HttpClient` 프록시에 적용됩니다.
 
 ```kotlin
 @Service
@@ -180,7 +180,9 @@ class ApiKeyInterceptor(@Value("\${payments.api-key}") private val apiKey: Strin
 }
 ```
 
-`withBaseUrl`, `withHeader`로 만든 클라이언트도 같은 인터셉터를 사용합니다. [분산 추적](./tracing) 모듈은 이 방식으로 `traceparent` 헤더를 붙입니다.
+요청을 보낼 때마다 새 시각으로 서명하려면 `ClientAttemptInterceptor`를 구현해 Vaxel로 등록하세요. 같은 `intercept` 메서드를 사용합니다. `request.resendCount`는 첫 시도에서 0이고 재시도할 때마다 1씩 늘어납니다. 매번 요청을 새로 복사하므로 한 시도에서 추가한 헤더나 쿼리 파라미터는 다음 시도에 남지 않습니다.
+
+`withBaseUrl`, `withHeader`로 만든 클라이언트도 같은 인터셉터를 사용합니다. [분산 추적](./tracing) 모듈은 시도마다 새 `traceparent` 헤더를 붙입니다.
 
 ## 재시도와 서킷 브레이커 {#resilience}
 
@@ -223,9 +225,16 @@ open-duration = "30s"
 
 ### 실행 순서
 
-재시도는 서킷 브레이커 바깥에서 실행합니다. 그래서 각 시도의 실패를 서킷 브레이커가 세고, 서킷이 열리면 남은 재시도를 멈춥니다. 두 기능은 애플리케이션의 `ClientInterceptor`보다 안쪽에서 실행합니다. 애플리케이션 인터셉터는 재시도 횟수와 관계없이 호출마다 한 번 실행됩니다.
+기본 클라이언트는 다음 순서로 인터셉터를 실행합니다.
 
-별도의 클라이언트에 적용하려면 인터셉터를 직접 전달하세요.
+1. `ClientInterceptor`는 호출마다 한 번 실행됩니다.
+2. `RetryInterceptor`는 첫 시도와 재시도를 시작합니다.
+3. `CircuitBreakerInterceptor`는 시도마다 실패를 셉니다. 서킷이 열리면 남은 재시도를 멈춥니다.
+4. `ClientAttemptInterceptor`는 서킷 브레이커가 허용한 시도마다 실행됩니다. 재시도를 끄면 한 번 실행됩니다.
+
+꺼진 기능은 건너뜁니다. 각 그룹에서는 `@Order`나 `Ordered.order` 값이 가장 작은 인터셉터가 나머지를 감쌉니다.
+
+별도의 클라이언트를 만들 때는 `WebClient.create`에 전달한 순서대로 인터셉터를 실행합니다. 시도마다 실행할 인터셉터는 재시도와 서킷 브레이커 뒤에 넣으세요.
 
 ```kotlin
 val client = WebClient.create(
