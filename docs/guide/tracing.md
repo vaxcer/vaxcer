@@ -44,6 +44,8 @@ class TelemetryConfiguration {
 
 기본 `WebClient`와 이를 사용하는 `@HttpClient` 프록시는 호출마다 `CLIENT` span을 만들고 `traceparent` 헤더를 추가합니다. `url.full`에서 사용자 정보, 쿼리 문자열, 프래그먼트를 빼고 경로의 퍼센트 인코딩은 유지합니다. 응답 코드가 400 이상이거나 호출에 실패하면 span 상태를 `ERROR`로 설정합니다. `withTimeout`을 포함해 호출자가 취소한 호출은 `ERROR`로 설정하지 않습니다.
 
+[NDJSON과 SSE](./http-client#body-completion)에서는 클라이언트가 본문을 끝까지 읽거나 중간에 멈추면 span을 닫습니다. 200 응답을 받은 뒤 연결이 끊기면 `http.response.status_code`는 200으로 유지하고 span 상태를 `ERROR`로 설정합니다. 예외 타입도 기록합니다. `take(10)`으로 읽기를 멈춘 경우는 오류로 기록하지 않습니다.
+
 ## 예외 기록
 
 서버와 클라이언트의 HTTP span은 `exception` 이벤트에 예외 클래스 이름(`exception.type`)만 기록합니다. 예외 메시지와 스택 트레이스에는 인증 정보나 요청 URL이 포함될 수 있어 기록하지 않습니다.
