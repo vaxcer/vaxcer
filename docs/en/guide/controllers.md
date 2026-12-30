@@ -51,6 +51,38 @@ class OrderController(private val orders: OrderService) {
 
 Different paths can use different variable names, as in `GET /orders/{id}` and `POST /orders/{orderId}/items`. When you add a method to the same path, keep the variable names. If `GET /orders/{id}` is registered, you can add `PATCH /orders/{id}`. Registering `PATCH /orders/{orderId}` instead causes startup to fail.
 
+## Read-only resources {#read-only-resources}
+
+To expose a list, a lookup by ID, or both, implement the corresponding interfaces on a controller. Only the operations you select get routes. Registering a table or repository alone adds no routes.
+
+This controller calls two `suspend` functions on `BookService`. The list function takes a [`PageRequest`](#pagination) and returns `List<Book>`. The lookup takes a `Long` and returns `Book?`. Use an `@Serializable` response DTO with the default JSON codec.
+
+```kotlin
+import org.vaxcer.security.AccessMode
+import org.vaxcer.security.AccessPolicy
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.RequestMapping
+import org.vaxcer.web.mvc.ListResource
+import org.vaxcer.web.mvc.LookupResource
+
+@Controller
+@RequestMapping("/books")
+@AccessPolicy(AccessMode.AUTHENTICATED)
+class Books(service: BookService) : ListResource<Book>, LookupResource<Long, Book> {
+    override val listItems = service::list
+    override val findItem = service::find
+}
+```
+
+| Interface | Route | Behavior |
+|---|---|---|
+| `ListResource<Book>` | `GET /books?page=0&size=20` | Binds the page and size. A size outside 1 to 100 produces 400 before the service runs. The service applies the offset and size. |
+| `LookupResource<Long, Book>` | `GET /books/7` | Converts `7` to a `Long` and calls `find`. A `null` result produces 404. |
+
+The inherited handlers supply the mappings, the ID conversion and the 404 response. To write your own lookup, remove `LookupResource` and `findItem`, then add a handler with `@GetMapping("/{id}")`. Register each route once.
+
+Keep tenant checks and business rules in the service. With JWT protection enabled, the usual [access policies](./security#access-policy) apply. A route without a policy denies access. When you enable [OpenAPI](./openapi), the document includes the selected routes, their response schemas and the 404 for the lookup. Enable Swagger UI separately.
+
 ## API versions {#api-versioning}
 
 To serve handlers with different response formats on the same path, use `@ApiVersion`. On a function, it applies to that handler. On a class, it applies to every handler in the class. A function annotation takes precedence over the class annotation.
