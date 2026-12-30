@@ -184,6 +184,17 @@ The table shows the `gc` pass. Each keep-alive connection waited for the full re
 
 ### Latency during large JSON uploads {#json-uploads}
 
+To vary the body size and the number of concurrent uploads in the `mixed` case, add the following options to the `httpCosts` command. Omit an option to use its default. The runner records both values in `environment.txt`.
+
+| Option | Default | Meaning |
+|---|---:|---|
+| `-PcostNameBytes` | 1048576 | Number of ASCII `x` characters in the JSON `name` field. The JSON body takes 11 more bytes. |
+| `-PcostUploads` | 2 | Number of connections that send concurrent `POST /body` requests. |
+
+Use positive integers. The 10 MiB body limit allows up to 10,485,749 bytes for `costNameBytes`. The runner accepts up to 65,535 for `costUploads`. Available ports and memory can limit the number of connections further.
+
+For example, `-PcostNameBytes=65525 -PcostUploads=4` sends a 64 KiB body on each of four upload connections. The number of GET connections stays at 32. To calculate completed uploads per second, divide `background` in the `mixed` row of `summary.csv` by the measurement duration in seconds.
+
 With 32 connections to `/plaintext`, p99 was 0.43 ms before the uploads and 0.45 ms afterward. Two more connections sent 2,834 POST requests in four seconds. During the uploads, plaintext p99 reached 6.24 ms and p99.9 reached 6.45 ms. Each POST sent a JSON object with a 1 MiB ASCII name to `/body`.
 
 In the `mixed` row, latency and throughput cover only plaintext. The shared process counters cannot separate the two workloads, so the runner leaves both per-request cost fields blank. The mixed window included 166 collections and 54.47 ms of GC pauses.

@@ -5,6 +5,7 @@ import bench.LoadGenerator
 import bench.LoadResult
 import jdk.jfr.consumer.RecordedEvent
 import jdk.jfr.consumer.RecordingFile
+import org.vaxcer.web.server.ServerConfig
 import java.io.File
 import java.net.URI
 import java.net.http.HttpClient
@@ -16,7 +17,23 @@ import java.util.concurrent.TimeUnit
 
 private fun payload(name: String) = """{"name":"$name"}""".toByteArray()
 
-private val largePost = BackgroundPost("/body", payload("x".repeat(1 shl 20)), 2)
+private val envelopeBytes = payload("").size
+
+// All connections go from one loopback address to one port, so source ports cap them. Fewer ports can be available.
+private const val MAX_UPLOADS = 65_535
+
+private fun intProperty(name: String, default: Int, max: Int): Int {
+    val value = System.getProperty(name) ?: return default
+    return requireNotNull(value.toIntOrNull()?.takeIf { it in 1..max }) {
+        "$name must be an integer from 1 to $max, but was \"$value\"."
+    }
+}
+
+private fun mixedPost(): BackgroundPost {
+    val nameBytes = intProperty("costNameBytes", 1 shl 20, ServerConfig().maxContentLength - envelopeBytes)
+    val uploads = intProperty("costUploads", 2, MAX_UPLOADS)
+    return BackgroundPost("/body", payload("x".repeat(nameBytes)), uploads)
+}
 
 private data class Case(
     val name: String,
@@ -26,7 +43,7 @@ private data class Case(
     val background: BackgroundPost? = null,
 )
 
-private val cases = listOf(
+private fun cases(mixedPost: BackgroundPost) = listOf(
     Case("plaintext", "/plaintext"),
     Case("json", "/json"),
     Case("binding", "/users/42?q=hello"),
@@ -34,7 +51,7 @@ private val cases = listOf(
     Case("flow", "/flow"),
     Case("suspend", "/delay", connections = 128),
     Case("before", "/plaintext"),
-    Case("mixed", "/plaintext", background = largePost),
+    Case("mixed", "/plaintext", background = mixedPost),
     Case("after", "/plaintext"),
 )
 
@@ -43,18 +60,20 @@ private data class Measurement(val name: String, val result: LoadResult, val all
 fun main(args: Array<String>) {
     val (warmup, duration) = args.map(String::toInt)
     require(warmup > 0 && duration > 0) { "Warm-up and duration must be positive." }
+    val mixedPost = mixedPost()
     val dir = File("build/benchmarks/http-costs-${System.currentTimeMillis()}").apply { mkdirs() }
     println("Results: ${dir.absolutePath}")
     File(dir, "environment.txt").writeText(
         "${System.getProperty("os.name")} ${System.getProperty("os.arch")}, ${Runtime.getRuntime().availableProcessors()} processors\n" +
             "${System.getProperty("java.vendor")} ${Runtime.version()}\n" +
+            "costNameBytes=${mixedPost.json.size - envelopeBytes} costUploads=${mixedPost.connections}\n" +
             "warmup=$warmup duration=$duration\n",
     )
     val summary = File(dir, "summary.csv")
     summary.writeText("mode,scenario,requests,background,req_per_s,bytes_per_req,cpu_us_per_req,p99_ms,p999_ms,gcs,pause_ms,errors\n")
     for (mode in listOf("control", "gc", "profile")) {
         val file = File(dir, "$mode.jfr")
-        val measurements = runServer(mode, file, warmup, duration)
+        val measurements = runServer(mode, file, warmup, duration, mixedPost)
         val events = if (mode == "control") emptyList() else RecordingFile.readAllEvents(file.toPath())
         for ((name, result, bytes) in measurements) {
             val window = if (mode == "control") null else events.single {
@@ -81,7 +100,7 @@ fun main(args: Array<String>) {
     }
 }
 
-private fun runServer(mode: String, file: File, warmup: Int, duration: Int): List<Measurement> {
+private fun runServer(mode: String, file: File, warmup: Int, duration: Int, mixedPost: BackgroundPost): List<Measurement> {
     val process = ProcessBuilder(
         File(System.getProperty("java.home"), "bin/java").absolutePath, "-Xms512m", "-Xmx512m", "-XX:+UseG1GC",
         "-cp", System.getProperty("java.class.path"), "costs.CostServerKt", mode, file.absolutePath,
@@ -96,10 +115,10 @@ private fun runServer(mode: String, file: File, warmup: Int, duration: Int): Lis
             }
         }
         val port = receive("PORT ").toInt()
-        checkPayloads(port)
+        checkPayloads(port, mixedPost)
         val input = process.outputWriter()
         val rows = LoadGenerator(4).use { client ->
-            cases.map { case ->
+            cases(mixedPost).map { case ->
                 println("$mode ${case.name}")
                 var allocated = 0L
                 var start = true
@@ -130,7 +149,7 @@ private fun runServer(mode: String, file: File, warmup: Int, duration: Int): Lis
     }
 }
 
-private fun checkPayloads(port: Int) {
+private fun checkPayloads(port: Int, mixedPost: BackgroundPost) {
     HttpClient.newHttpClient().use { client ->
         fun send(path: String, json: ByteArray?, status: Int): ByteArray {
             val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).timeout(Duration.ofSeconds(10)).apply {
@@ -141,7 +160,7 @@ private fun checkPayloads(port: Int) {
             return response.body()
         }
         send("/body", payload(" "), 400)
-        check(send("/body", largePost.json, 200).decodeToString() == "1048576")
+        check(send("/body", mixedPost.json, 200).decodeToString() == "${mixedPost.json.size - envelopeBytes}")
         check(send("/flow", null, 200).size == 8192)
     }
 }
