@@ -493,8 +493,7 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
             WebClient.create(
                 codec = resolver.resolve(InjectionPoint(JsonCodec::class))!!,
                 options = properties.toOptions(),
-                interceptors = (resolver.resolve(InjectionPoint(ClientInterceptor::class, multiple = true)) as List<ClientInterceptor>).sortedByOrder() +
-                    properties.resilienceInterceptors(),
+                interceptors = properties.interceptors(resolver.resolve(InjectionPoint(ClientInterceptor::class, multiple = true)) as List<ClientInterceptor>),
             )
         })
 

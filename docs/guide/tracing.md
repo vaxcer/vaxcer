@@ -42,7 +42,9 @@ class TelemetryConfiguration {
 
 ## 클라이언트 span
 
-기본 `WebClient`와 이를 사용하는 `@HttpClient` 프록시는 호출마다 `CLIENT` span을 만들고 `traceparent` 헤더를 추가합니다. `url.full`에서 사용자 정보, 쿼리 문자열, 프래그먼트를 빼고 경로의 퍼센트 인코딩은 유지합니다. 응답 코드가 400 이상이거나 호출에 실패하면 span 상태를 `ERROR`로 설정합니다. `withTimeout`을 포함해 호출자가 취소한 호출은 `ERROR`로 설정하지 않습니다.
+기본 `WebClient`와 이를 사용하는 `@HttpClient` 프록시는 시도마다 `CLIENT` span을 만들고 새 `traceparent` 헤더를 추가합니다. `url.full`에서 사용자 정보, 쿼리 문자열, 프래그먼트를 빼고 경로의 퍼센트 인코딩은 유지합니다. 응답 코드가 400 이상이거나 요청 전송에 실패하면 span 상태를 `ERROR`로 설정합니다. `withTimeout`을 포함해 호출자가 취소한 호출은 `ERROR`로 설정하지 않습니다.
+
+예를 들어 [재시도](./http-client#resilience)를 켜고 503, 503, 200을 차례로 받으면 span이 3개 생깁니다. 앞의 두 span은 상태가 `ERROR`입니다. 첫 span은 `http.request.resend_count`를 생략하고, 다음 두 span은 각각 1과 2를 기록합니다. 시도 사이의 대기 시간은 span에 포함되지 않습니다. 서킷이 열려 요청을 거부하면 span이 생기지 않습니다.
 
 ## 예외 기록
 

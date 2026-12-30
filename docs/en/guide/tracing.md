@@ -42,7 +42,9 @@ For a streaming response, the span ends when the stream ends. Calls made inside 
 
 ## Client spans
 
-The default `WebClient` and its `@HttpClient` proxies create a `CLIENT` span and add a `traceparent` header for each call. `url.full` preserves the percent-encoded path but omits user information, the query, and the fragment. A status code of 400 or higher and a failed call set the span status to `ERROR`. A call that the caller cancels, including with `withTimeout`, does not.
+The default `WebClient` and its `@HttpClient` proxies create a `CLIENT` span and add a new `traceparent` header for each attempt. `url.full` preserves the percent-encoded path but omits user information, the query, and the fragment. A status code of 400 or higher or a failed attempt sets the span status to `ERROR`. A call that the caller cancels, including with `withTimeout`, does not.
+
+For example, if [retries](./http-client#resilience) produce 503, 503, and 200, you see three spans. The first two have status `ERROR`. The first span omits `http.request.resend_count`. The next two record 1 and 2. The spans exclude the wait between attempts. An open circuit rejects the request before tracing starts.
 
 ## Exception events
 
