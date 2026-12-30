@@ -654,6 +654,10 @@ public final class org/vaxcer/web/filter/RateLimitFilter : org/vaxcer/web/filter
 public final class org/vaxcer/web/filter/RateLimitFilter$Companion {
 }
 
+public final class org/vaxcer/web/filter/ResponseObservationKt {
+	public static final fun proceedObserved (Lorg/vaxcer/web/filter/FilterChain;Lorg/vaxcer/web/http/HttpRequest;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface class org/vaxcer/web/filter/WebFilter {
 	public abstract fun filter (Lorg/vaxcer/web/http/HttpRequest;Lorg/vaxcer/web/filter/FilterChain;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }

@@ -21,6 +21,7 @@ import org.vaxcer.web.routing.Router
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
@@ -30,8 +31,9 @@ import kotlin.time.Duration
  *
  * Filters run before routing and handler invocation. Handler exceptions become responses before control returns to the filters.
  *
- * - [requestTimeout] limits the time to produce a response, including filters. A timeout cancels the handler and returns 503.
- *   It does not limit a response stream after the handler returns it.
+ * - [requestTimeout] limits the time to produce a response, including filters. A timeout cancels the handler.
+ *   [ErrorHandler] determines the timeout response, which is 503 by default.
+ *   The timeout does not limit a response stream after the handler returns it.
  * - [notFound] handles GET and HEAD requests that match no route, for example to serve static files.
  *   It returns null to keep the 404 response.
  * - [multipart] limits form bodies. Temporary upload files are deleted when this handler returns,
@@ -72,11 +74,32 @@ public class WebHandler(
         if (multipart != null) currentRequestContextOrNull()?.set(Form.CONFIG_ATTRIBUTE, multipart)
         try {
             if (requestTimeout == null) return guarded(request) { filterAt(0, request) }
-            return withTimeoutOrNull(requestTimeout) { guarded(request) { filterAt(0, request) } }
-                ?: handleError(request, ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Request timed out after $requestTimeout"))
+            val supplied = currentCoroutineContext()[HttpExchangeObservation]
+            if (supplied != null || filters.isEmpty()) return handleWithin(requestTimeout, request, supplied)
+            // The transport supplies the exchange. Filters also need one when a test calls this handler directly.
+            val exchange = HttpExchangeObservation(request.method)
+            return withContext(exchange) { handleWithin(requestTimeout, request, exchange) }
         } finally {
             Form.deleteTemporaryFiles()
         }
+    }
+
+    /** A timeout replaces the result of the filters, so response observers wait until the time limit no longer applies. */
+    private suspend fun handleWithin(limit: Duration, request: HttpRequest, exchange: HttpExchangeObservation?): HttpResponse {
+        exchange?.defersObservers = true
+        var timeout: Throwable? = null
+        val response = try {
+            withTimeoutOrNull(limit) { guarded(request) { filterAt(0, request) } } ?: run {
+                val error = ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Request timed out after $limit")
+                timeout = error
+                // Do not report or send a response if the request was canceled during error handling.
+                handleError(request, error).also { currentCoroutineContext().ensureActive() }
+            }
+        } catch (e: Throwable) {
+            exchange?.finishObservers(null, timeout ?: e)
+            throw e
+        }
+        return exchange?.finishObservers(response, timeout) ?: response
     }
 
     private suspend fun filterAt(index: Int, request: HttpRequest): HttpResponse {

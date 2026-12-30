@@ -1,22 +1,34 @@
 package org.vaxcer.web.filter
 
+import org.vaxcer.web.HttpExchangeObservation
+import org.vaxcer.web.WebHandler
+import org.vaxcer.web.error.ErrorHandler
 import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.HttpStatus
+import org.vaxcer.web.routing.Router
+import org.vaxcer.web.routing.routes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Test
+import org.slf4j.Logger
 import org.slf4j.event.EventRecordingLogger
 import org.slf4j.event.SubstituteLoggingEvent
 import org.slf4j.helpers.MessageFormatter
+import org.slf4j.helpers.NOPLogger
 import org.slf4j.helpers.SubstituteLogger
 import java.util.concurrent.LinkedBlockingQueue
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 class AccessLogFilterTest {
     private val events = LinkedBlockingQueue<SubstituteLoggingEvent>()
@@ -62,5 +74,33 @@ class AccessLogFilterTest {
         filter.filter(request(HttpMethod.HEAD)) { HttpResponse(body = ByteArray(5), stream = flow { error("collected") }) }
         assertEquals(2, lines().size)
         assertTrue(lines().all { it.contains("\"HEAD /orders/1\" 200 0 ") }, lines().toString())
+    }
+
+    @Test
+    fun `when a request times out then the log records only the response from the error handler`() = runTest {
+        val router = Router().routes {
+            get("/orders/{id}") {
+                // A handler can swallow cancellation and return a response that the server discards.
+                try { awaitCancellation() } catch (_: CancellationException) { HttpResponse.ok("late") }
+            }
+        }
+        val errors = ErrorHandler { _, _ -> HttpResponse.text("timeout", HttpStatus(504, "Gateway Timeout")) }
+        val handler = WebHandler(router, errors, listOf(filter), null, requestTimeout = 50.milliseconds)
+        withContext(HttpExchangeObservation(HttpMethod.GET)) { handler.handle(request) }
+        assertTrue(Regex(""".* "GET /orders/1" 504 7 \d+ms""").matches(lines().single()), lines().single())
+    }
+
+    @Test
+    fun `when the logger or its level check fails then buffered and streamed responses stay unchanged`() = runTest {
+        for (levelCheck in listOf<() -> Boolean>({ true }, { error("broken level check") })) {
+            val broken = object : Logger by NOPLogger.NOP_LOGGER {
+                override fun isInfoEnabled(): Boolean = levelCheck()
+                override fun info(format: String?, vararg arguments: Any?): Unit = throw IllegalStateException("broken logger")
+            }
+            val failing = AccessLogFilter(broken)
+            assertEquals("ok", failing.filter(request) { HttpResponse.ok("ok") }.body.decodeToString())
+            val streamed = failing.filter(request) { HttpResponse.stream(flow { emit(ByteArray(3)) }) }
+            assertEquals(3, streamed.stream!!.toList().single().size)
+        }
     }
 }

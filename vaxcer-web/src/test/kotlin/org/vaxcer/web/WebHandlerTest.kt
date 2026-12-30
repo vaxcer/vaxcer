@@ -3,7 +3,9 @@ package org.vaxcer.web
 import io.mockk.mockk
 import org.vaxcer.runtime.BlockingWorkerRejectedException
 import org.vaxcer.web.error.DefaultErrorHandler
+import org.vaxcer.web.error.ErrorHandler
 import org.vaxcer.web.filter.WebFilter
+import org.vaxcer.web.filter.proceedObserved
 import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
@@ -14,11 +16,18 @@ import org.vaxcer.web.routing.ApiVersionConfig
 import org.vaxcer.web.routing.RouteAccess
 import org.vaxcer.web.routing.Router
 import org.vaxcer.web.routing.routes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.milliseconds
 
 class WebHandlerTest {
@@ -58,6 +67,52 @@ class WebHandlerTest {
         val handler = WebHandler(router, errors, emptyList(), null, requestTimeout = 50.milliseconds)
         assertEquals(503, handler.handle(request(HttpMethod.GET, "/hang")).status.code)
         assertEquals(200, handler.handle(request(HttpMethod.GET, "/ok")).status.code)
+    }
+
+    @Test
+    fun `when a request has a time limit then observers see the final result once even if another observer fails`() = runTest {
+        val results = mutableListOf<Pair<Int?, Boolean>>()
+        val observing = WebFilter { request, chain ->
+            chain.proceedObserved(request) { response, failure ->
+                results += response?.status?.code to (failure != null)
+                response?.let { HttpResponse.text("observed", it.status) }
+            }
+        }
+        val broken = WebFilter { request, chain -> chain.proceedObserved(request) { _, _ -> error("broken observer") } }
+        val lateErrors = ErrorHandler { _, _ -> HttpResponse.status(HttpStatus(504, "Gateway Timeout")) }
+        val handler = WebHandler(router, lateErrors, listOf(observing, broken), null, requestTimeout = 50.milliseconds)
+
+        withContext(HttpExchangeObservation(HttpMethod.GET)) {
+            assertEquals(200, handler.handle(request(HttpMethod.GET, "/ok")).status.code)
+            val replaced = handler.handle(request(HttpMethod.GET, "/hang"))
+            assertEquals(504, replaced.status.code)
+            assertEquals("observed", replaced.body.decodeToString())
+        }
+        val job = launch(HttpExchangeObservation(HttpMethod.GET), start = CoroutineStart.UNDISPATCHED) {
+            assertFailsWith<CancellationException> { handler.handle(request(HttpMethod.GET, "/hang")) }
+        }
+        job.cancelAndJoin()
+
+        assertEquals(listOf(200 to false, 504 to true, null to true), results)
+    }
+
+    @Test
+    fun `when a request is canceled during timeout error handling then observers cannot invent a response`() = runTest {
+        val results = mutableListOf<Pair<Int?, Boolean>>()
+        val inventing = WebFilter { request, chain ->
+            chain.proceedObserved(request) { response, failure ->
+                results += response?.status?.code to (failure != null)
+                HttpResponse.ok("invented")
+            }
+        }
+        val canceling = ErrorHandler { _, _ ->
+            currentCoroutineContext().cancel()
+            HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE)
+        }
+        val handler = WebHandler(router, canceling, listOf(inventing, inventing), null, requestTimeout = 50.milliseconds)
+        launch(HttpExchangeObservation(HttpMethod.GET)) { handler.handle(request(HttpMethod.GET, "/hang")) }.join()
+
+        assertEquals(listOf<Pair<Int?, Boolean>>(null to true, null to true), results)
     }
 
     @Test

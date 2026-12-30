@@ -1,6 +1,8 @@
 package org.vaxcer.web
 
+import org.vaxcer.web.filter.DeferredObserver
 import org.vaxcer.web.http.HttpMethod
+import org.vaxcer.web.http.HttpResponse
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
@@ -28,6 +30,20 @@ public class HttpExchangeObservation(public val method: HttpMethod) : AbstractCo
         internal set
     public var status: Int? = null
     @Volatile public var disconnected: Boolean = false
+
+    /** True while a request timeout can still replace the response. */
+    internal var defersObservers: Boolean = false
+
+    /** The observer of the outermost filter that waits for the final response. */
+    internal var deferredObserver: DeferredObserver? = null
+
+    /** Runs the deferred observers and returns the response to send. */
+    internal suspend fun finishObservers(response: HttpResponse?, failure: Throwable?): HttpResponse? {
+        val observer = deferredObserver
+        defersObservers = false
+        deferredObserver = null
+        return if (observer == null) response else observer.run(response, failure)
+    }
 
     public companion object Key : CoroutineContext.Key<HttpExchangeObservation>
 }

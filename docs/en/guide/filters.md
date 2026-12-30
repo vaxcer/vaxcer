@@ -33,6 +33,10 @@ class TimingFilter : WebFilter {
 
 If a filter returns a response without calling `chain.proceed`, the remaining filters and handler do not run. To register a filter directly, use `runVaxcer<App> { filter(MyFilter()) }`.
 
+To log timeout responses, import `org.vaxcer.web.filter.proceedObserved` and replace `chain.proceed` with `chain.proceedObserved`. This extension calls the rest of the chain for you. With `vaxcer.server.request-timeout` enabled, the callback runs after the server selects the response. Without a time limit, it runs when the chain returns or throws.
+
+The callback receives the response and any failure. On timeout, it receives both the error response and the failure. If the client disconnects before a response is ready, the response is `null`. For logging, return the response unchanged.
+
 To limit the number of requests per client, see [Rate limiting](./rate-limiting).
 
 ## HandlerInterceptor
