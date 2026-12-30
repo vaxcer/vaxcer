@@ -5,18 +5,19 @@ import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.context.propagation.TextMapSetter
 import io.opentelemetry.extension.kotlin.getOpenTelemetryContext
+import org.vaxcer.web.client.ClientAttemptInterceptor
 import org.vaxcer.web.client.ClientExchange
-import org.vaxcer.web.client.ClientInterceptor
 import org.vaxcer.web.client.ClientRequest
 import org.vaxcer.web.client.ClientResponse
 import kotlinx.coroutines.currentCoroutineContext
 
 /**
- * Starts a CLIENT span for each [org.vaxcer.web.client.WebClient] request and sends the trace context in request headers.
+ * Starts a CLIENT span for each attempt of a [org.vaxcer.web.client.WebClient] request and sends the trace context in request headers.
+ * Retried attempts have the `http.request.resend_count` attribute.
  * The `url.full` attribute omits user information, the query, and the fragment.
  * Responses with status 400 or higher mark the span as an error.
  */
-public class TracingClientInterceptor(openTelemetry: OpenTelemetry) : ClientInterceptor {
+public class TracingClientInterceptor(openTelemetry: OpenTelemetry) : ClientAttemptInterceptor {
     private val tracer = openTelemetry.getTracer(TracingFilter.INSTRUMENTATION)
     private val propagator = openTelemetry.propagators.textMapPropagator
 
@@ -34,6 +35,7 @@ public class TracingClientInterceptor(openTelemetry: OpenTelemetry) : ClientInte
             builder.setAttribute("server.address", host)
         }
         if (url.port > 0) builder.setAttribute("server.port", url.port.toLong())
+        if (request.resendCount > 0) builder.setAttribute("http.request.resend_count", request.resendCount.toLong())
         val span = builder.startSpan()
         try {
             propagator.inject(parent.with(span), request, RequestSetter)

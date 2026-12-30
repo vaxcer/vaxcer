@@ -1,4 +1,4 @@
-public final class org/vaxcer/tracing/TracingClientInterceptor : org/vaxcer/web/client/ClientInterceptor {
+public final class org/vaxcer/tracing/TracingClientInterceptor : org/vaxcer/web/client/ClientAttemptInterceptor {
 	public fun <init> (Lio/opentelemetry/api/OpenTelemetry;)V
 	public fun intercept (Lorg/vaxcer/web/client/ClientRequest;Lorg/vaxcer/web/client/ClientExchange;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
