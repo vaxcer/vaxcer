@@ -173,10 +173,10 @@ In an interceptor, call `response.onBodyCompletion` on the response from `next.p
 | Callback argument | What happened |
 | --- | --- |
 | `null` | The client read the entire body. For a buffered response, the callback runs immediately. |
-| `CancellationException` | Reading stopped early. For example, the collector used `take(10)` or an interceptor discarded the response. |
+| `CancellationException` | Reading stopped early. This includes `take(10)`, a discarded response, a cancelled or failed collector, an unexpected media type, a decoding error or a record over `max-response-size`. |
 | Another exception | The connection failed while reading the body. The callback receives the original exception. The collector receives a `WebClientRequestException` for an I/O error. |
 
-The callback reports the body read. It cannot tell whether your code processed the last record successfully.
+Check the exception from collection to find out why decoding failed. The callback reports only the body read. It cannot tell whether your code processed the last record successfully.
 
 ## Interceptors
 
