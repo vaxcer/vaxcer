@@ -116,6 +116,29 @@ class WebHandlerTest {
     }
 
     @Test
+    fun `when the error handler fails before the time limit then observers see that failure without a response`() = runTest {
+        val results = mutableListOf<Pair<Int?, String?>>()
+        val failing = WebFilter { request, chain ->
+            chain.proceed(request)
+            error("filter failed")
+        }
+        val observing = WebFilter { request, chain ->
+            chain.proceedObserved(request) { response, failure ->
+                // Coroutines can copy an exception, so compare its type and message instead of its identity.
+                results += response?.status?.code to failure?.toString()
+                null
+            }
+        }
+        val broken = ErrorHandler { _, _ -> throw UnsupportedOperationException("error handler failed") }
+        val handler = WebHandler(router, broken, listOf(failing, observing), null, requestTimeout = 50.milliseconds)
+
+        val thrown = assertFailsWith<UnsupportedOperationException> { handler.handle(request(HttpMethod.GET, "/ok")) }
+
+        assertEquals("error handler failed", thrown.message)
+        assertEquals(listOf<Pair<Int?, String?>>(null to thrown.toString()), results)
+    }
+
+    @Test
     fun `when a route is missing then only GET and HEAD may use the fallback handler`() = runTest {
         val handler = WebHandler(router, errors, emptyList(), null, notFound = { if (it.path == "/file") HttpResponse.ok("file") else null })
         assertEquals("file", String(handler.handle(request(HttpMethod.GET, "/file")).body))

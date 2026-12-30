@@ -22,7 +22,9 @@ private val log = LoggerFactory.getLogger("org.vaxcer.web.filter.ResponseObserva
  * Logs and traces use the caller's context elements, such as tracing and MDC. The caller's job and dispatcher are excluded.
  *
  * - `response` is null if there is no response, for example after a cancellation.
- * - `failure` is the exception that the chain threw, or the request timeout. It can accompany an error response.
+ * - `failure` is the exception that this observer's chain threw, if any. If the chain returned, deferred observers can still receive
+ *   a later request timeout or, without one, the exception that prevented the final response, such as an error handler failure.
+ *   A failure can accompany an error response.
  *
  * [observe] returns the response to pass on, for example a copy with a wrapped stream. Null keeps `response`.
  * If `response` is null, the return value is ignored. An exception from [observe] is logged and does not change the result.
