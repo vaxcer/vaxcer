@@ -166,6 +166,18 @@ Each collection runs the interceptors and sends a new request. The default `Acce
 - Read `event`, the last `id`, and `retry` on the event. The client does not reconnect automatically.
 - `max-response-size` limits the total bytes of one event, excluding line endings. Exceeding it raises `WebClientRequestException`. An unexpected media type raises `WebClientException`. Invalid JSON for the requested type raises `WebClientDecodingException`.
 
+## Check how the response body ended {#body-completion}
+
+In an interceptor, call `response.onBodyCompletion` on the response from `next.proceed(request)`. For NDJSON and SSE, the headers can arrive long before the body ends. The client calls each callback once. Keep the callback short and avoid blocking.
+
+| Callback argument | What happened |
+| --- | --- |
+| `null` | The client read the entire body. For a buffered response, the callback runs immediately. |
+| `CancellationException` | Reading stopped early. For example, the collector used `take(10)` or an interceptor discarded the response. |
+| Another exception | The connection failed while reading the body. The callback receives the original exception. The collector receives a `WebClientRequestException` for an I/O error. |
+
+The callback reports the body read. It cannot tell whether your code processed the last record successfully.
+
 ## Interceptors
 
 To add a header to every call or to time calls, register a `ClientInterceptor` as a Vaxel. It applies to the default `WebClient` and the `@HttpClient` proxies that use it. Multiple interceptors run in `@Order` order, and the first one wraps the others.
@@ -204,7 +216,7 @@ open-duration = "30s"
 
 The client sends the same request again in these cases:
 
-- A connection error or a response timeout causes `WebClientRequestException`.
+- A connection error or a response timeout causes `WebClientRequestException` before the client returns a response to the interceptor. Once the client starts reading an NDJSON or SSE stream, it does not retry the request.
 - The response status is in `statuses`. The default is 502, 503, and 504.
 
 `methods` sets the methods to retry. The default is `GET`, `HEAD`, `OPTIONS`, `PUT`, and `DELETE`, which give the same result if the server processes them twice. Add `POST` or `PATCH` only if the server can safely process the same request more than once. The client does not retry when a response exceeds `max-response-size` or when the circuit is open.
@@ -219,7 +231,11 @@ After `failure-threshold` consecutive failed requests to one host, the circuit o
 
 After `open-duration`, the client sends one trial request. If it succeeds, the circuit closes. If it fails, the circuit opens again. Other requests are rejected until the trial request finishes.
 
-Connection errors and response timeouts always count as failures. A response counts as a failure only if its status is in `failure-statuses`. The default is 500, 502, 503, and 504. A 4xx response does not show a server failure, so it does not count.
+Connection errors and response timeouts count as failures. The circuit breaker also counts response codes listed in `failure-statuses`. The default is 500, 502, 503, and 504.
+
+For NDJSON and SSE, the circuit breaker waits for the body to end unless the status already counts as a failure. A broken connection counts as a failure even after a 200 response. Reading the whole body resets the failure count.
+
+If the trial request opens a long-lived SSE stream, the circuit breaker rejects other requests to the same origin until the stream ends. Stopping early with `take(10)` leaves the failure count unchanged and lets the next trial start.
 
 ### Order of execution
 

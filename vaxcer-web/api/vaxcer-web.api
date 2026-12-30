@@ -444,6 +444,7 @@ public final class org/vaxcer/web/client/ClientResponse {
 	public final fun getUri ()Ljava/net/URI;
 	public final fun isStreaming ()Z
 	public final fun isSuccess ()Z
+	public final fun onBodyCompletion (Lkotlin/jvm/functions/Function1;)V
 	public final fun requireSuccess ()Lorg/vaxcer/web/client/ClientResponse;
 	public fun toString ()Ljava/lang/String;
 }

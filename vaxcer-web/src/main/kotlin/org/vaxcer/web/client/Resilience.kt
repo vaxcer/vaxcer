@@ -2,6 +2,7 @@ package org.vaxcer.web.client
 
 import org.vaxcer.web.http.HttpHeader
 import org.vaxcer.web.http.HttpMethod
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.net.URI
 import java.time.Clock
@@ -98,7 +99,7 @@ public data class CircuitBreakerPolicy(
     val failureThreshold: Int = 5,
     /** Time that an open circuit rejects requests before it lets one trial request through. */
     val openDuration: Duration = 30.seconds,
-    /** Response statuses that count as failures. Connection errors and timeouts always count. */
+    /** Response statuses that count as failures. Connection errors and timeouts always count, including those while a streaming body is read. */
     val failureStatuses: Set<Int> = setOf(500, 502, 503, 504),
 ) {
     init {
@@ -119,6 +120,11 @@ public class CircuitBreakerOpenException(
  *
  * While the circuit is open, requests fail at once with [CircuitBreakerOpenException]. After
  * [CircuitBreakerPolicy.openDuration], one trial request goes through. Its success closes the circuit, and its failure opens it again.
+ *
+ * A streaming response counts when its body ends, unless its status already counts as a failure. A body read to the end is a success,
+ * and a transport failure is a failure. If the caller stops or fails, the data is invalid, or the size limit is exceeded before the end
+ * of the body is read, neither the failure count nor the circuit state changes. After the end is read, these events do not undo the success.
+ * A streaming trial blocks other requests until its body ends. If its status counts as a failure, the circuit opens again at once.
  */
 public class CircuitBreakerInterceptor internal constructor(
     private val policy: CircuitBreakerPolicy,
@@ -143,7 +149,14 @@ public class CircuitBreakerInterceptor internal constructor(
             circuit.release(permit, failed = null)
             throw e
         }
-        circuit.release(permit, failed = response.status.code in policy.failureStatuses)
+        val failedStatus = response.status.code in policy.failureStatuses
+        if (failedStatus || !response.isStreaming) {
+            circuit.release(permit, failed = failedStatus)
+        } else {
+            response.onBodyCompletion { cause ->
+                circuit.release(permit, failed = if (cause is CancellationException) null else cause != null)
+            }
+        }
         return response
     }
 
