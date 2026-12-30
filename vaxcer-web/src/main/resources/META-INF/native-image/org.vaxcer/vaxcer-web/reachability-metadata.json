@@ -136,6 +136,14 @@
       "type": "org.vaxcer.web.json.JsonCodec"
     },
     {
+      "type": "org.vaxcer.web.mvc.ListResource",
+      "allDeclaredMethods": true
+    },
+    {
+      "type": "org.vaxcer.web.mvc.LookupResource",
+      "allDeclaredMethods": true
+    },
+    {
       "type": "org.vaxcer.web.server.Transport"
     },
     {

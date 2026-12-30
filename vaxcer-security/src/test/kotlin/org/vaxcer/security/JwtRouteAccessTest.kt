@@ -7,8 +7,10 @@ import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.annotation.Controller
 import org.vaxcer.web.annotation.GetMapping
 import org.vaxcer.web.annotation.PathVariable
+import org.vaxcer.web.annotation.RequestMapping
 import org.vaxcer.web.json.KotlinxJsonCodec
 import org.vaxcer.web.mvc.ControllerRegistrar
+import org.vaxcer.web.mvc.LookupResource
 import org.vaxcer.web.routing.Route
 import org.vaxcer.web.routing.Router
 import org.vaxcer.web.routing.routes
@@ -78,9 +80,12 @@ class JwtRouteAccessTest {
     @Test
     fun `when a verified request has no matching policy then access is forbidden`() = runBlocking {
         val policy = JwtRouteAccess(emptyList()) { principal }
+        val inherited = controllerRoute(ReadOnlyUsers())
+        assertEquals(401, policy.authorize(request, inherited)?.status?.code)
         request.headers["Authorization"] = "Bearer token"
 
         assertEquals(403, policy.authorize(request, route)?.status?.code)
+        assertEquals(403, policy.authorize(request, inherited)?.status?.code)
     }
 
     @Test
@@ -147,6 +152,12 @@ class JwtRouteAccessTest {
         @GetMapping("/users/{id}")
         @AccessPolicy(AccessMode.REQUIRE, roles = ["user"])
         fun find(@PathVariable("id") id: String) = id
+    }
+
+    @Controller
+    @RequestMapping("/users")
+    class ReadOnlyUsers : LookupResource<Long, String> {
+        override val findItem: suspend (Long) -> String? = { error("the service should not run") }
     }
 
     @Controller

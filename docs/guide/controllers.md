@@ -51,6 +51,38 @@ class OrderController(private val orders: OrderService) {
 
 `GET /orders/{id}`와 `POST /orders/{orderId}/items`처럼 경로가 다르면 각 핸들러에서 변수 이름을 따로 정할 수 있습니다. 같은 경로에 메서드를 추가할 때는 변수 이름을 맞추세요. `GET /orders/{id}`가 있으면 `PATCH /orders/{id}`를 등록할 수 있습니다. `PATCH /orders/{orderId}`를 등록하면 앱이 시작되지 않습니다.
 
+## 읽기 전용 리소스 {#read-only-resources}
+
+목록 조회와 ID로 한 건 조회 중 필요한 기능의 인터페이스를 컨트롤러에 구현하세요. 선택한 기능만 라우트로 등록됩니다. 테이블이나 저장소만 등록하면 라우트가 생기지 않습니다.
+
+이 컨트롤러는 `BookService`의 `suspend` 함수 두 개를 호출합니다. `list`는 [`PageRequest`](#pagination)를 받아 `List<Book>`을 반환하고, `find`는 `Long`을 받아 `Book?`을 반환합니다. 기본 JSON 코덱을 쓰려면 응답 DTO인 `Book`에 `@Serializable`을 붙이세요.
+
+```kotlin
+import org.vaxcer.security.AccessMode
+import org.vaxcer.security.AccessPolicy
+import org.vaxcer.web.annotation.Controller
+import org.vaxcer.web.annotation.RequestMapping
+import org.vaxcer.web.mvc.ListResource
+import org.vaxcer.web.mvc.LookupResource
+
+@Controller
+@RequestMapping("/books")
+@AccessPolicy(AccessMode.AUTHENTICATED)
+class Books(service: BookService) : ListResource<Book>, LookupResource<Long, Book> {
+    override val listItems = service::list
+    override val findItem = service::find
+}
+```
+
+| 인터페이스 | 라우트 | 동작 |
+|---|---|---|
+| `ListResource<Book>` | `GET /books?page=0&size=20` | 페이지 번호와 조회 크기를 읽습니다. 크기가 1~100을 벗어나면 서비스를 호출하기 전에 400을 반환합니다. 서비스에서 시작 위치와 조회 크기를 적용하세요. |
+| `LookupResource<Long, Book>` | `GET /books/7` | `7`을 `Long`으로 변환해 `find`에 전달합니다. 결과가 `null`이면 404를 반환합니다. |
+
+상속한 핸들러가 라우트 매핑, ID 변환, 404 응답을 처리합니다. 단건 조회를 직접 구현하려면 `LookupResource`와 `findItem`을 빼고 `@GetMapping("/{id}")`을 붙인 함수를 추가하세요. 각 라우트는 한 번만 등록하세요.
+
+테넌트 확인과 비즈니스 규칙은 서비스에서 처리하세요. JWT 보호를 켜면 기존 [접근 정책](./security#access-policy)을 적용합니다. 정책이 없는 라우트는 접근을 거부합니다. [OpenAPI](./openapi)를 켜면 선택한 라우트와 응답 스키마, 단건 조회의 404 응답이 문서에 표시됩니다. Swagger UI는 별도로 켜세요.
+
 ## API 버전 {#api-versioning}
 
 경로를 바꾸지 않고 응답 형식이 다른 핸들러를 함께 제공하려면 `@ApiVersion`을 붙이세요. 함수에 붙이면 그 핸들러에 적용합니다. 클래스에 붙이면 클래스의 모든 핸들러에 적용합니다. 함수의 어노테이션이 클래스의 어노테이션보다 우선합니다.

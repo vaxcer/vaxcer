@@ -1195,6 +1195,24 @@ public final class org/vaxcer/web/mvc/JakartaParameterValidationKt {
 	public static final fun validateParametersWith (Lorg/vaxcer/web/mvc/ControllerRegistrar;Ljakarta/validation/Validator;)V
 }
 
+public abstract interface class org/vaxcer/web/mvc/ListResource {
+	public abstract fun getListItems ()Lkotlin/jvm/functions/Function2;
+	public fun list (Lorg/vaxcer/core/pagination/PageRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class org/vaxcer/web/mvc/ListResource$DefaultImpls {
+	public static fun list (Lorg/vaxcer/web/mvc/ListResource;Lorg/vaxcer/core/pagination/PageRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class org/vaxcer/web/mvc/LookupResource {
+	public fun find (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getFindItem ()Lkotlin/jvm/functions/Function2;
+}
+
+public final class org/vaxcer/web/mvc/LookupResource$DefaultImpls {
+	public static fun find (Lorg/vaxcer/web/mvc/LookupResource;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface class org/vaxcer/web/mvc/MessageBodyReader {
 	public abstract fun getMediaTypes ()Ljava/util/List;
 	public abstract fun read ([BLkotlin/reflect/KType;Ljava/lang/String;)Ljava/lang/Object;
