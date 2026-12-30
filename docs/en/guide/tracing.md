@@ -44,6 +44,8 @@ For a streaming response, the span ends when the stream ends. Calls made inside 
 
 The default `WebClient` and its `@HttpClient` proxies create a `CLIENT` span and add a `traceparent` header for each call. `url.full` preserves the percent-encoded path but omits user information, the query, and the fragment. A status code of 400 or higher and a failed call set the span status to `ERROR`. A call that the caller cancels, including with `withTimeout`, does not.
 
+For [NDJSON and SSE](./http-client#body-completion), the span ends when the client finishes reading the body or stops early. If the connection breaks after a 200 response, the span keeps `http.response.status_code` at 200, sets the status to `ERROR` and records the exception type. Stopping early with `take(10)` does not mark the span as an error.
+
 ## Exception events
 
 Server and client HTTP spans record only the exception class name (`exception.type`) in the `exception` event. They omit exception messages and stack traces because these can contain credentials or request URLs.

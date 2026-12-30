@@ -15,6 +15,8 @@ import org.vaxcer.web.http.isNdjson
 import org.vaxcer.web.http.statusAllowsBody
 import org.vaxcer.web.json.JsonCodec
 import org.vaxcer.web.json.KotlinxJsonCodec
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.future.await
+import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.lang.reflect.Type
 import java.net.URI
@@ -377,13 +380,63 @@ public class ClientResponse internal constructor(
     private val bufferedBody: ByteArray?,
     private val codec: JsonCodec,
     private val chunks: Flow<ByteArray>? = null,
-    internal val subscription: Job? = null,
+    /** Owns the streaming body. Its completion is the body outcome. Null for a buffered body. */
+    internal val subscription: CompletableJob? = if (chunks == null) null else Job(),
 ) {
     /** True when a successful streaming request exposes its body to the flow collector. */
     public val isStreaming: Boolean get() = chunks != null
     /** The buffered response body. Reading it on a streaming response throws [IllegalStateException]. */
     public val body: ByteArray get() = checkNotNull(bufferedBody) { "Streaming response body is available only to the flow collector" }
     public val isSuccess: Boolean get() = status.code in 200..299
+
+    /**
+     * Calls [callback] once with the outcome of the response body. Each registered callback receives the same outcome:
+     *
+     * - `null`: The body was read to its end, or the response is buffered or has no body. A later decoding or collector error does not change this.
+     * - [CancellationException]: Reading stopped before the transport reported the end of the body, even if the last byte had arrived.
+     *   The collector stopped early, failed, or was cancelled, the content type or data was invalid, the data exceeded the size limit,
+     *   or the response was discarded.
+     * - Any other exception: The transport failed while the body was read. The collector receives an [IOException]
+     *   wrapped in [WebClientRequestException], but the callback receives the original exception.
+     *
+     * If the response is buffered or its body has already ended, the callback runs before this function returns.
+     * Otherwise, it runs before collection of the streaming flow returns or throws. If an interceptor drops a response,
+     * the callback runs after all interceptors finish.
+     *
+     * The callback must not block. An exception from the callback is logged and does not affect the outcome,
+     * the collector, or other callbacks.
+     */
+    public fun onBodyCompletion(callback: (cause: Throwable?) -> Unit) {
+        if (subscription == null) notifyObserver(callback, null)
+        else subscription.invokeOnCompletion { cause -> notifyObserver(callback, cause) }
+    }
+
+    private fun notifyObserver(callback: (Throwable?) -> Unit, cause: Throwable?) {
+        try {
+            callback(cause)
+        } catch (e: Throwable) {
+            // The message can repeat the request URL or response data, so log only the type.
+            LoggerFactory.getLogger(ClientResponse::class.java).warn("Response body completion callback failed with {}", e.javaClass.name)
+        }
+    }
+
+    /** Reads the body and completes [subscription] with the outcome. */
+    private fun bodyChunks(): Flow<ByteArray> {
+        val source = chunks ?: return flowOf(body)
+        val lifetime = checkNotNull(subscription) { "A streaming response requires a subscription" }
+        return flow {
+            try {
+                // This catch sees only transport failures. Decoder and collector errors come from downstream and cancel the body.
+                emitAll(source.catch { failure ->
+                    lifetime.completeExceptionally(failure)
+                    throw failure
+                })
+                lifetime.complete()
+            } finally {
+                lifetime.cancel()
+            }
+        }
+    }
 
     /** Decodes the body with the response charset, or UTF-8 if it is missing, invalid, or unsupported. */
     public fun bodyAsString(): String {
@@ -435,14 +488,17 @@ public class ClientResponse internal constructor(
         if (kotlinType == null) codec.read(bytes, type) else codec.read(bytes, kotlinType)
 
     internal fun sse(type: Type, limit: Long, kotlinType: KType? = null): Flow<ServerSentEvent<Any>> = flow {
-        if (method == HttpMethod.HEAD || !statusAllowsBody(status.code)) return@flow
+        if (method == HttpMethod.HEAD || !statusAllowsBody(status.code)) {
+            subscription?.complete()
+            return@flow
+        }
         val contentType = headers[HttpHeaders.CONTENT_TYPE]
         if (contentType == null || baseType(contentType) != MediaType.TEXT_EVENT_STREAM) {
+            subscription?.cancel()
             throw WebClientException("$method $uri expected text/event-stream, got ${contentType ?: "no Content-Type"}")
         }
-        val source = chunks ?: flowOf(body)
         var number = 0L
-        source.sseEvents(limit).handleReadErrors().collect { event ->
+        bodyChunks().sseEvents(limit).handleReadErrors().collect { event ->
             number++
             if (type == String::class.java) {
                 emit(event)
@@ -463,14 +519,17 @@ public class ClientResponse internal constructor(
     }
 
     internal fun ndjson(type: Type, limit: Long, kotlinType: KType? = null): Flow<Any> = flow {
-        if (method == HttpMethod.HEAD || !statusAllowsBody(status.code)) return@flow
+        if (method == HttpMethod.HEAD || !statusAllowsBody(status.code)) {
+            subscription?.complete()
+            return@flow
+        }
         val contentType = headers[HttpHeaders.CONTENT_TYPE]
         if (contentType != null && !isNdjson(contentType)) {
+            subscription?.cancel()
             throw WebClientException("$method $uri expected an NDJSON response, got $contentType")
         }
-        val source = chunks ?: flowOf(body)
         var number = 0L
-        source.bodyLines(limit) { IOException("NDJSON response line exceeds $limit bytes") }
+        bodyChunks().bodyLines(limit) { IOException("NDJSON response line exceeds $limit bytes") }
             .handleReadErrors()
             .collect { line ->
                 number++
