@@ -38,4 +38,8 @@ tasks.register<JavaExec>("httpCosts") {
     mainClass.set("costs.HttpCostsKt")
     workingDir = rootProject.projectDir
     args(providers.gradleProperty("costWarmup").getOrElse("2"), providers.gradleProperty("costDuration").getOrElse("4"))
+    // The harness validates these options and supplies the defaults.
+    for (option in listOf("costNameBytes", "costUploads")) {
+        providers.gradleProperty(option).orNull?.let { systemProperty(option, it) }
+    }
 }
