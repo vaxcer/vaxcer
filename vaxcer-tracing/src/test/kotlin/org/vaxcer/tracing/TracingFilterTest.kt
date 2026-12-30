@@ -10,11 +10,18 @@ import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
 import org.vaxcer.web.HttpExchangeObservation
+import org.vaxcer.web.WebHandler
+import org.vaxcer.web.error.DefaultErrorHandler
+import org.vaxcer.web.filter.WebFilter
+import org.vaxcer.web.filter.proceedObserved
 import org.vaxcer.web.http.HttpHeaders
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import org.vaxcer.web.http.HttpStatus
+import org.vaxcer.web.json.KotlinxJsonCodec
+import org.vaxcer.web.routing.Router
+import org.vaxcer.web.routing.routes
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import kotlinx.coroutines.currentCoroutineContext
@@ -26,9 +33,12 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.slf4j.MDCContext
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.time.Duration.Companion.milliseconds
 
 class TracingFilterTest {
     private val exporter = InMemorySpanExporter.create()
@@ -193,5 +203,109 @@ class TracingFilterTest {
             withTimeoutOrNull(10) { filter.filter(request("/slow")) { awaitCancellation() } }
         }
         assertEquals(StatusCode.ERROR, exporter.finishedSpanItems.single().status.statusCode)
+    }
+
+    private val slowRoutes = Router().routes {
+        get("/slow/{id}") { awaitCancellation() }
+        get("/export/{id}") { HttpResponse.stream(flow { error("collected") }) }
+    }
+
+    private fun timed(respond: () -> HttpResponse, vararg filters: WebFilter) =
+        WebHandler(slowRoutes, { _, _ -> respond() }, filters.toList(), null, requestTimeout = 50.milliseconds)
+
+    private fun assertServerSpan(name: String, route: String?, status: Long?, code: StatusCode) {
+        val span = exporter.finishedSpanItems.single()
+        val attributes = span.attributes.asMap().mapKeys { it.key.key }
+        assertEquals(name, span.name)
+        assertEquals(route, attributes["http.route"])
+        assertEquals(status, attributes["http.response.status_code"])
+        assertEquals(code, span.status.statusCode)
+    }
+
+    @Test
+    fun `when a matched request times out then the server span has the route and the error handler status`() = runTest {
+        var observedSpanId: String? = null
+        val inner = WebFilter { request, chain ->
+            chain.proceedObserved(request) { response, _ ->
+                observedSpanId = Span.current().spanContext.spanId
+                response
+            }
+        }
+        val handler = timed({ HttpResponse.status(HttpStatus(408, "Request Timeout")) }, filter, inner)
+        withContext(HttpExchangeObservation(HttpMethod.GET)) { handler.handle(request("/slow/1")) }
+        assertServerSpan("GET /slow/{id}", "/slow/{id}", 408L, StatusCode.ERROR)
+        assertEquals(exporter.finishedSpanItems.single().spanId, observedSpanId)
+    }
+
+    @Test
+    fun `when a timed request has no supplied exchange then the server span has the route and the default status`() = runTest {
+        val errors = DefaultErrorHandler(KotlinxJsonCodec())
+        val handler = WebHandler(slowRoutes, errors, listOf(filter), null, requestTimeout = 50.milliseconds)
+        assertEquals(503, handler.handle(request("/slow/1")).status.code)
+        assertServerSpan("GET /slow/{id}", "/slow/{id}", 503L, StatusCode.ERROR)
+    }
+
+    @Test
+    fun `when a request times out before a match then the server span has no route`() = runTest {
+        val handler = timed({ HttpResponse.status(HttpStatus.SERVICE_UNAVAILABLE) }, filter, WebFilter { _, _ -> awaitCancellation() })
+        withContext(HttpExchangeObservation(HttpMethod.GET)) { handler.handle(request("/slow/1")) }
+        assertServerSpan("GET", null, 503L, StatusCode.ERROR)
+    }
+
+    @Test
+    fun `when a timeout discards a returned stream then the server span ends once with the replacement status`() = runTest {
+        val outer = WebFilter { request, chain ->
+            chain.proceed(request)
+            awaitCancellation()
+        }
+        val handler = timed({ HttpResponse.status(HttpStatus(408, "Request Timeout")) }, outer, filter)
+        withContext(HttpExchangeObservation(HttpMethod.GET)) { handler.handle(request("/export/1")) }
+        assertServerSpan("GET /export/{id}", "/export/{id}", 408L, StatusCode.ERROR)
+    }
+
+    @Test
+    fun `when an outer filter buffers a stream within the time limit then the server span covers it and has the final status`() = runTest {
+        var streamSpanId: String? = null
+        val outer = WebFilter { request, chain ->
+            chain.proceed(request).stream!!.collect()
+            HttpResponse.status(HttpStatus(202, "Accepted"))
+        }
+        val streaming = WebFilter { _, _ ->
+            HttpResponse.stream(flow {
+                streamSpanId = Span.current().spanContext.spanId
+                emit(ByteArray(1))
+            })
+        }
+        val handler = timed({ error("The error handler must not run") }, outer, filter, streaming)
+        withContext(HttpExchangeObservation(HttpMethod.GET)) { handler.handle(request("/export/1")) }
+        assertServerSpan("GET", null, 202L, StatusCode.UNSET)
+        assertEquals(exporter.finishedSpanItems.single().spanId, streamSpanId)
+    }
+
+    @Test
+    fun `when an error response streams after a timeout then its body runs in the server span`() = runTest {
+        var streamSpanId: String? = null
+        val body = flow {
+            streamSpanId = Span.current().spanContext.spanId
+            emit(ByteArray(1))
+        }
+        val handler = timed({ HttpResponse.stream(body, status = HttpStatus.SERVICE_UNAVAILABLE) }, filter)
+        val response = withContext(HttpExchangeObservation(HttpMethod.GET)) { handler.handle(request("/slow/1")) }
+        assertEquals(0, exporter.finishedSpanItems.size)
+
+        response.stream!!.collect()
+
+        assertServerSpan("GET /slow/{id}", "/slow/{id}", 503L, StatusCode.ERROR)
+        assertEquals(exporter.finishedSpanItems.single().spanId, streamSpanId)
+    }
+
+    @Test
+    fun `when the client disconnects after a match then the server span has the route but no status`() = runTest {
+        val exchange = HttpExchangeObservation(HttpMethod.GET)
+        val handler = timed({ error("The error handler must not run") }, filter)
+        val job = launch(exchange, start = CoroutineStart.UNDISPATCHED) { handler.handle(request("/slow/1")) }
+        exchange.disconnected = true
+        job.cancelAndJoin()
+        assertServerSpan("GET /slow/{id}", "/slow/{id}", null, StatusCode.UNSET)
     }
 }

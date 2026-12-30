@@ -13,12 +13,14 @@ import org.vaxcer.core.Ordered
 import org.vaxcer.web.HttpExchangeObservation
 import org.vaxcer.web.filter.FilterChain
 import org.vaxcer.web.filter.WebFilter
+import org.vaxcer.web.filter.proceedObserved
 import org.vaxcer.web.http.HttpHeader
 import org.vaxcer.web.http.HttpMethod
 import org.vaxcer.web.http.HttpRequest
 import org.vaxcer.web.http.HttpResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.isActive
@@ -47,6 +49,8 @@ internal suspend fun isCallerCancellation(failure: Throwable): Boolean =
  *
  * - The span name is `METHOD route`, such as `GET /users/{id}`. Unmatched requests use the method alone.
  * - Attributes follow the OpenTelemetry HTTP semantic conventions. Responses with status 500 or higher mark the span as an error.
+ * - After a request timeout, the span records the status of the error response that the server sends. A client disconnect records no
+ *   status if it happens before a response.
  * - For a streaming response, the span ends when the stream ends. The stream runs in the same trace context and MDC as the handler.
  * - The trace and span IDs are in the MDC under [TRACE_ID_MDC_KEY] and [SPAN_ID_MDC_KEY].
  */
@@ -72,38 +76,46 @@ public class TracingFilter(openTelemetry: OpenTelemetry) : WebFilter, Ordered {
 
         val context = parent.with(span).asContextElement() + MDCContext(MDC.getCopyOfContextMap().orEmpty() + ids)
 
-        val response = try {
-            withContext(context) {
-                chain.proceed(request)
-            }
-        } catch (e: Throwable) {
-            span.recordExceptionType(e)
+        fun fail(failure: Throwable) {
+            span.recordExceptionType(failure)
             if (exchange?.disconnected != true) span.setStatus(StatusCode.ERROR)
+        }
+
+        fun end(status: Int?) {
+            exchange?.route?.let { route ->
+                span.updateName("${request.method.name} $route")
+                span.setAttribute("http.route", route)
+            }
+            if (status != null) {
+                span.setAttribute("http.response.status_code", status.toLong())
+                if (status >= 500) span.setStatus(StatusCode.ERROR)
+            }
             span.end()
-            throw e
         }
-        exchange?.route?.let { route ->
-            span.updateName("${request.method.name} $route")
-            span.setAttribute("http.route", route)
+
+        // The server or an outer filter collects the stream after this filter returns, outside the span context.
+        val traced = FilterChain { withContext(context) { chain.proceed(it) }.mapStream { stream -> stream.flowOn(context) } }
+        return traced.proceedObserved(request) { response, failure ->
+            if (failure != null) fail(failure)
+            // The server never collects the stream of a HEAD response.
+            if (response?.stream == null || response.webSocket != null || request.method == HttpMethod.HEAD) {
+                end(response?.status?.code)
+                response
+            } else {
+                // Set the context here too. A timeout response and the stream wrappers of deferred observers do not come from the traced chain.
+                response.mapStream { stream ->
+                    stream.flowOn(context).onCompletion { cause ->
+                        if (cause != null) fail(cause)
+                        end(response.status.code)
+                    }
+                }
+            }
         }
-        val stream = response.stream
-        // The server never collects the stream of a HEAD response.
-        if (stream == null || response.webSocket != null || request.method == HttpMethod.HEAD) {
-            finish(span, response.status.code, failure = null, disconnected = false)
-            return response
-        }
-        // The server collects the stream after the filters return, outside the context above.
-        val traced = stream.flowOn(context).onCompletion { cause ->
-            finish(span, response.status.code, cause, disconnected = exchange?.disconnected == true)
-        }
-        return HttpResponse(response.status, response.headers, response.body, traced, response.webSocket)
     }
 
-    private fun finish(span: Span, status: Int, failure: Throwable?, disconnected: Boolean) {
-        span.setAttribute("http.response.status_code", status.toLong())
-        if (failure != null) span.recordExceptionType(failure)
-        if (status >= 500 || (failure != null && !disconnected)) span.setStatus(StatusCode.ERROR)
-        span.end()
+    private inline fun HttpResponse.mapStream(transform: (Flow<ByteArray>) -> Flow<ByteArray>): HttpResponse {
+        val stream = stream ?: return this
+        return HttpResponse(status, headers, body, transform(stream), webSocket)
     }
 
     private object RequestGetter : TextMapGetter<HttpRequest> {

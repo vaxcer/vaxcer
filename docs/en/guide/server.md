@@ -63,7 +63,7 @@ Set a timeout to `0s` to disable that limit on the server.
 |---|---|---|
 | `idle-timeout` | `60s` | Closes an HTTP/1.1 or HTTP/2 connection with no active requests or traffic. HTTP/3 negotiates the QUIC idle timeout. Without packet traffic, even a connection with an open stream can expire. |
 | `request-read-timeout`{#request-read-timeout} | `30s` | Limits the time to read headers and any buffered body on HTTP/1.1 only. Normally starts with the first byte. |
-| `request-timeout` | `0s` | Limits the time for filters and the handler to return an `HttpResponse`. On timeout, the server cancels the coroutine and sends 503. |
+| `request-timeout` | `0s` | Limits the time for filters and the handler to return an `HttpResponse`. On timeout, the server cancels the coroutine. The default error handler returns 503. |
 | `response-write-timeout` | `0s` | Cancels Flow collection if a pending streaming response write makes no progress for this long. |
 | `body-read-timeout` | `30s` | Checks for incoming body data once per interval. If a full interval passes without data, the streaming body reader throws an exception with status 408. |
 
@@ -80,7 +80,7 @@ response-write-timeout = "30s"
 
 - On streaming routes, `request-read-timeout` ends when the headers arrive. The server checks for stalled reads once per `body-read-timeout` interval. Detection can take up to two intervals after the last data arrives. Pauses for backpressure do not count.
 - When one HTTP/1.1 read contains the end of a request and only part of the next request's headers, the next `request-read-timeout` starts when more bytes arrive. Until then, `idle-timeout` can close an idle connection. If the same read contains all the next request's headers, the read timer already covers its buffered body.
-- `request-timeout` excludes time spent sending the response stream. If a blocking call in a `@Blocking` handler ignores cancellation, the server sends 503 after the call returns.
+- `request-timeout` excludes time spent sending the response stream. If a blocking call in a `@Blocking` handler ignores cancellation, the server sends the timeout response after the call returns.
 - `response-write-timeout` resets on progress. It does not apply while an SSE stream waits for the next event after a write completes.
 - With a write timeout, the server writes at most 16 KiB at a time. If HTTP/2 or HTTP/3 reports progress only after each chunk, allow enough time for a slow client to receive a full chunk.
 
@@ -225,6 +225,8 @@ The server writes one line per request to the `org.vaxcer.access` logger at INFO
 ```
 
 The fields are the client address, method, path, status code, body size in bytes, and duration. With forwarded headers enabled, the log uses the client address supplied by a trusted proxy. It omits the query string because it can contain tokens.
+
+If a request times out, the log shows the status code and body size of the response from the `ErrorHandler`. This also applies if the request handler ignores cancellation and returns 200 after the deadline.
 
 The server logs streaming responses when the stream ends. If the transfer stops early, the line ends with `incomplete`.
 

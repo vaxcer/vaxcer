@@ -36,7 +36,11 @@ class TelemetryConfiguration {
 | 이름 | `GET /users/{id}`처럼 메서드와 등록한 경로 패턴. 경로를 찾지 못한 요청은 메서드만 씁니다. |
 | 종류 | `SERVER` |
 | 속성 | `http.request.method`, `http.route`, `url.path`, `url.scheme`, `client.address`, `user_agent.original`, `http.response.status_code` |
-| 오류 | 상태 코드 500 이상이면 span 상태를 `ERROR`로 지정합니다. 처리에 실패하거나 요청 시간이 초과돼도 `ERROR`로 지정합니다. 클라이언트가 연결을 끊으면 지정하지 않으며, 스트리밍 응답이 요청 본문을 읽는 중이어도 같습니다. 응답 쓰기 시간 초과나 서버 종료로 요청이 끊기는 것처럼 서버가 시작한 취소는 `ERROR`로 지정합니다. |
+| 오류 | 상태 코드가 500 이상이거나 요청 처리에 실패하면 span 상태를 `ERROR`로 지정합니다. 요청이나 응답 쓰기 시간이 초과되거나 서버 종료로 요청이 취소된 경우도 포함합니다. |
+
+`GET /users/42` 요청이 `/users/{id}` 경로와 일치하면 요청 시간이 초과돼도 span 이름은 `GET /users/{id}`입니다. `http.response.status_code`에는 `ErrorHandler`가 반환한 상태 코드를 기록합니다. 기본 오류 처리기는 503을 반환합니다.
+
+서버가 응답을 만들기 전에 클라이언트가 연결을 끊으면 span에 일치한 경로를 남기고 `http.response.status_code`는 생략합니다. 클라이언트가 연결을 끊은 경우에는 응답 스트림이 요청 본문을 읽는 중이라도 span 상태를 `ERROR`로 지정하지 않습니다.
 
 스트리밍 응답의 span은 스트림이 끝날 때 닫힙니다. 스트림 안에서 보낸 호출도 같은 trace에 속합니다. 쿼리 문자열은 기록하지 않습니다. [forwarded 헤더 처리](./server#리버스-프록시-뒤에서-실행하기)를 켜면 `client.address`와 `url.scheme`은 원래 클라이언트의 값입니다.
 

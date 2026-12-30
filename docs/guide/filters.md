@@ -33,6 +33,10 @@ class TimingFilter : WebFilter {
 
 필터가 `chain.proceed`를 호출하지 않고 응답을 반환하면 이후 필터와 핸들러는 실행되지 않습니다. 필터를 직접 등록하려면 `runVaxcer<App> { filter(MyFilter()) }`를 사용하세요.
 
+시간 초과 응답까지 기록하려면 `org.vaxcer.web.filter.proceedObserved`를 가져와 `chain.proceed`를 `chain.proceedObserved`로 바꾸세요. 이 확장 함수가 나머지 체인을 실행합니다. `vaxcer.server.request-timeout`을 켜면 서버가 응답을 결정한 뒤 콜백을 실행합니다. 제한 시간이 없으면 체인이 응답을 반환하거나 예외를 던질 때 실행합니다.
+
+콜백은 응답과 예외를 인자로 받습니다. 요청 시간이 초과되면 오류 응답과 예외를 함께 받습니다. 응답이 준비되기 전에 클라이언트가 연결을 끊으면 응답은 `null`입니다. 로그만 남기려면 받은 응답을 그대로 반환하세요.
+
 클라이언트별 호출 한도를 적용하려면 [요청 횟수 제한](./rate-limiting)을 참고하세요.
 
 ## HandlerInterceptor
