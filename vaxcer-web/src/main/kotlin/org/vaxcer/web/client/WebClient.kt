@@ -26,6 +26,7 @@ import java.io.IOException
 import java.lang.reflect.Type
 import java.net.URI
 import java.net.URLEncoder
+import java.net.http.HttpConnectTimeoutException
 import java.net.http.HttpRequest.BodyPublishers
 import java.net.http.HttpResponse.BodyHandler
 import java.net.http.HttpResponse.BodySubscriber
@@ -164,10 +165,17 @@ public class WebClient private constructor(
         return try {
             // Cancelling the awaiting coroutine also cancels the request.
             http.sendAsync(builder.build(), handler).await().body()
-        } catch (e: HttpTimeoutException) {
-            throw WebClientRequestException(request.method, uri, "Response timed out after ${request.timeout ?: options.readTimeout}", e)
         } catch (e: IOException) {
-            throw WebClientRequestException(request.method, uri, e.message ?: e.javaClass.simpleName, e)
+            throw requestFailure(request, e)
+        }
+    }
+
+    internal fun requestFailure(request: ClientRequest, failure: IOException): WebClientRequestException {
+        val uri = request.uri()
+        return when (failure) {
+            is HttpConnectTimeoutException -> WebClientRequestException(request.method, uri, "Connection timed out after ${options.connectTimeout}", failure)
+            is HttpTimeoutException -> WebClientRequestException(request.method, uri, "Response timed out after ${request.timeout ?: options.readTimeout}", failure)
+            else -> WebClientRequestException(request.method, uri, failure.message ?: failure.javaClass.simpleName, failure)
         }
     }
 
