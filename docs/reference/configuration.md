@@ -29,7 +29,7 @@ vaxcer가 읽는 설정 키의 기본값과 허용값을 찾을 수 있습니다
 
 | 키 | 기본값 | 설명 |
 |---|---|---|
-| `vaxcer.startup.enabled` | `true` | 네임스페이스 변경 안내를 포함한 [시작 로그](../guide/startup) 출력 |
+| `vaxcer.startup.enabled` | `true` | [시작 로그](../guide/startup) 출력 |
 | `vaxcer.startup.exclude` | `[]` | 숨길 [항목 ID](../guide/startup#entries) 목록. 직접 등록한 항목도 포함 |
 
 ## vaxcer.server {#server}

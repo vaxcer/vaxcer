@@ -67,7 +67,6 @@ fun main() {
 | ID | 출력 정보 |
 |---|---|
 | `application`, `profiles`, `configuration` | 앱 클래스와 Java 버전, 활성 프로필, 설정 파일 이름 |
-| `namespace-migration` | [의존성과 import 변경](../reference/releases/v1-5-0)을 알리는 `WARN` 로그. 이미 변경한 앱에서도 시작할 때마다 출력 |
 | `modules`, `discovery` | 클래스패스에서 찾은 확장 모듈의 이름, [KSP가 생성한 정의](./ksp)의 수(KSP를 사용할 때만) |
 | `vaxels`, `handlers`, `routes` | Vaxel 수, 핸들러 수(KSP가 생성한 호출 코드를 사용할 때만), HTTP 라우트 수 |
 | `server`, `grpc` | HTTP 서버의 주소, 전송 방식, 프로토콜과 gRPC 서버의 포트 |
