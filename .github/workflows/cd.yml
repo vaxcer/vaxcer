@@ -143,3 +143,21 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v5
         id: deployment
+
+  notify:
+    needs: [publish, build-docs, deploy-docs]
+    if: >-
+      always() && (needs.publish.result != 'skipped' || needs.build-docs.result != 'skipped')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Send Result to Discord
+        uses: sarisia/actions-status-discord@6503b7955d5dbd166d3800b17ebdb5e0cb965443 # v1.17.1
+        with:
+          webhook: ${{ secrets.DISCORD_CICD_STATUS_WEBHOOK_URL }}
+          status: ${{ contains(needs.*.result, 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'cancelled' || 'success' }}
+          url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          description: |
+            **Publish:** ${{ needs.publish.result }}
+            **Build documentation:** ${{ needs.build-docs.result }}
+            **Deploy documentation:** ${{ needs.deploy-docs.result }}
