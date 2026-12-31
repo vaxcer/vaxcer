@@ -8,6 +8,7 @@ Read the entry for your target release and any releases you skip when upgrading.
 
 | Version | Main changes |
 |---|---|
+| [1.6.0](./releases/v1-6-0){#v1-6-0} | This release removes `@RestController` and ends automatic relocation from the old Maven group. |
 | [1.5.0](./releases/v1-5-0){#v1-5-0} | Kotlin and Java packages moved to `org.vaxcer`, and [the default JSON codec uses `kotlinx.serialization`](./releases/v1-5-0#json). This release adds support for H2, SQL Server, Oracle, MongoDB, RabbitMQ, GraphQL, and gRPC. |
 | [1.4.1](./releases/v1-4-1){#v1-4-1} | The Maven group changed to `org.vaxcer`. The library code and Kotlin packages are the same as in 1.4.0. |
 | [1.4.0](./releases/v1-4-0){#v1-4-0} | This release adds request and response formats such as XML, YAML, and CSV. It also adds Flyway migrations, SQL repositories, lookup caches, and a Kafka outbox. |
