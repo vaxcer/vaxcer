@@ -2,7 +2,9 @@
 
 ## Supported versions
 
-Report vulnerabilities that affect vaxcer 1.2.1 or a later release. Security fixes and backports are not guaranteed for 1.2.0 and earlier. If an issue also affects a supported release, include that version in your report.
+vaxcer 1.5.0 and later releases are supported. Report vulnerabilities that affect one of these releases, and include the version in your report.
+
+Versions 1.4.1 and earlier are not supported and do not receive security fixes. They use the old `io.vaxcer` packages, and versions before 1.4.1 also use an old Maven group. To upgrade, follow the [1.5.0 release notes](https://vaxcer.org/en/reference/releases/v1-5-0).
 
 ## Report a vulnerability
 

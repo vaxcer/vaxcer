@@ -103,12 +103,9 @@ git commit -s
 
 ## Open a pull request
 
-Select your branches on GitHub. To open the pull request form with a template, add its filename to the compare URL, as in `/compare/main...my-branch?quick_pull=1&template=with_issue.md`.
+GitHub fills in the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) when you open a pull request. Under `Related issue or motivation`, enter the issue number or URL. Without a related issue, explain what prompted the change.
 
-- With a related issue, use [with_issue.md](.github/PULL_REQUEST_TEMPLATE/with_issue.md). Under `Related issue`, enter the issue number or URL.
-- Without a related issue, use [without_issue.md](.github/PULL_REQUEST_TEMPLATE/without_issue.md). Under `Motivation`, explain what prompted the change.
-
-In both templates, summarize the change and list the checks you ran and their results. CI runs the Gradle build, the documentation build, and the native image check on each pull request.
+Summarize the change and list the checks you ran and their results. CI runs the Gradle build, the documentation build, and the native image check on each pull request.
 
 Use the [security policy](SECURITY.md) to report a vulnerability privately.
 
