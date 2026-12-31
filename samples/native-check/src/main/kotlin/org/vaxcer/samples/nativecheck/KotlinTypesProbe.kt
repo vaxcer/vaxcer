@@ -1,13 +1,11 @@
-@file:Suppress("DEPRECATION") // Exercise the legacy controller marker in the native image.
-
 package org.vaxcer.samples.nativecheck
 
 import kotlinx.serialization.Serializable
+import org.vaxcer.web.annotation.Controller
 import org.vaxcer.web.annotation.GetMapping
 import org.vaxcer.web.annotation.PostMapping
 import org.vaxcer.web.annotation.RequestBody
 import org.vaxcer.web.annotation.RequestMapping
-import org.vaxcer.web.annotation.RestController
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.uuid.Uuid
@@ -62,7 +60,7 @@ data class MoreRangesBox(val longs: Bounds<Long>, val chars: Bounds<Char>, val d
 @Serializable
 data class InstantBox(val value: kotlin.time.Instant)
 
-@RestController
+@Controller
 @RequestMapping("/probe")
 class KotlinTypesProbe {
     @GetMapping("/duration") fun duration() = DurationBox(1500.milliseconds)

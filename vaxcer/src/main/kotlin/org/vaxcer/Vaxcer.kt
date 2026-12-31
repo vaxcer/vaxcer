@@ -536,11 +536,4 @@ public class VaxcerBuilder @PublishedApi internal constructor() {
     }
 }
 
-internal fun VaxelContainer.controllers(): List<Any> {
-    // TODO: Remove this lookup and its duplicate check when RestController is removed in 1.6.0.
-    @Suppress("DEPRECATION")
-    val legacy = org.vaxcer.web.annotation.RestController::class
-    return vaxelsAnnotatedWith(legacy) + vaxelsAnnotatedWith(Controller::class).filterNot {
-        it.javaClass.isAnnotationPresent(legacy.java)
-    }
-}
+internal fun VaxelContainer.controllers(): List<Any> = vaxelsAnnotatedWith(Controller::class)
