@@ -365,10 +365,6 @@ public abstract interface annotation class org/vaxcer/web/annotation/ResponseSta
 	public abstract fun status ()Lorg/vaxcer/web/http/StandardHttpStatus;
 }
 
-public abstract interface annotation class org/vaxcer/web/annotation/RestController : java/lang/annotation/Annotation {
-	public abstract fun name ()Ljava/lang/String;
-}
-
 public final class org/vaxcer/web/client/CircuitBreakerInterceptor : org/vaxcer/web/client/ClientInterceptor {
 	public fun <init> (Lorg/vaxcer/web/client/CircuitBreakerPolicy;)V
 	public synthetic fun <init> (Lorg/vaxcer/web/client/CircuitBreakerPolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V

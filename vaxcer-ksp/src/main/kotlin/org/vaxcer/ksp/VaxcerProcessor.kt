@@ -57,8 +57,7 @@ internal class VaxcerProcessor(
             .sortedBy { it.qualifiedName!!.asString() }
         val routes = RouteValidator(resolver, errors::report)
         for (type in components) {
-            if (type.annotation("org.vaxcer.web.annotation.Controller") != null ||
-                type.annotation("org.vaxcer.web.annotation.RestController") != null) {
+            if (type.annotation("org.vaxcer.web.annotation.Controller") != null) {
                 routes.controller(type, conditional = type.annotation(PROFILE) != null || type.annotation(CONDITIONAL_ON_PROPERTY) != null)
             }
         }

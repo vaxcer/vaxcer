@@ -8,6 +8,7 @@ description: vaxcer 버전별 주요 변경 사항과 업그레이드할 때 바
 
 | 버전 | 주요 변경 사항 |
 |---|---|
+| [1.6.0](./releases/v1-6-0){#v1-6-0} | `@RestController`와 이전 Maven 그룹의 자동 전환을 삭제했습니다. |
 | [1.5.0](./releases/v1-5-0){#v1-5-0} | Kotlin과 Java 패키지가 `org.vaxcer`로 바뀌었고, [기본 JSON 코덱이 `kotlinx.serialization`을 사용합니다](./releases/v1-5-0#json). H2, SQL Server, Oracle, MongoDB, RabbitMQ, GraphQL, gRPC 지원을 추가했습니다. |
 | [1.4.1](./releases/v1-4-1){#v1-4-1} | Maven 그룹이 `org.vaxcer`로 바뀌었습니다. 라이브러리 코드와 Kotlin 패키지는 1.4.0과 같습니다. |
 | [1.4.0](./releases/v1-4-0){#v1-4-0} | XML, YAML, CSV 등 요청과 응답 형식을 추가했습니다. Flyway 마이그레이션, SQL 저장소, 조회 캐시, Kafka 아웃박스도 추가했습니다. |

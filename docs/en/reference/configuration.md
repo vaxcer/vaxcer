@@ -29,7 +29,7 @@ Under `vaxcer.env`, write a configuration key and the environment variable that 
 
 | Key | Default | Description |
 |---|---|---|
-| `vaxcer.startup.enabled` | `true` | Print [startup logs](../guide/startup), including the namespace migration warning |
+| `vaxcer.startup.enabled` | `true` | Print [startup logs](../guide/startup) |
 | `vaxcer.startup.exclude` | `[]` | [Entry IDs](../guide/startup#entries) to omit, including custom entries |
 
 ## vaxcer.server {#server}

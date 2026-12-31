@@ -13,20 +13,6 @@ import kotlin.reflect.KFunction
 @Component
 public annotation class Controller(val name: String = "")
 
-/**
- * Compatibility name for [Controller].
- * @suppress
- */
-@Deprecated(
-    message = "Use @Controller instead. @RestController is scheduled for removal in vaxcer 1.6.0.",
-    replaceWith = ReplaceWith("Controller(name = name)", "org.vaxcer.web.annotation.Controller"),
-)
-@Target(AnnotationTarget.CLASS)
-@Retention(AnnotationRetention.RUNTIME)
-@MustBeDocumented
-@Component
-public annotation class RestController(val name: String = "")
-
 /** Sets the path prefix on a class or maps the HTTP methods in [method] and [methods] to a function. */
 @Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)

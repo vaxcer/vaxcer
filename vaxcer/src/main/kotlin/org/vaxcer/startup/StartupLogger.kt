@@ -11,7 +11,6 @@ internal class StartupLogger(
     applicationName: String?,
     options: StartupLog,
     private val write: (String) -> Unit = { log.info(it) },
-    private val warn: (String) -> Unit = { log.warn(it) },
     private val banner: BannerPrinter? = null,
 ) {
     val standalone = applicationName == null
@@ -35,8 +34,6 @@ internal class StartupLogger(
     fun starting() {
         banner?.print(applicationName)
         line("application") { "Starting $applicationName using Java ${System.getProperty("java.version")}" }
-        // TODO: Remove the namespace-migration entry and its warning in 1.6.0.
-        if (selected("namespace-migration")) warn(NAMESPACE_MIGRATION)
         line("profiles") { "Active profiles: ${profiles.joinToString().ifEmpty { "none" }}" }
         line("configuration") { "Configuration files: ${files.joinToString().ifEmpty { "none" }}" }
     }
@@ -98,12 +95,5 @@ internal class StartupLogger(
 
     private companion object {
         val log = LoggerFactory.getLogger(StartupLogger::class.java)
-        const val NAMESPACE_MIGRATION =
-            "Vaxcer 1.6.0 will end support for the old Maven namespace and dependency relocation. " +
-                "The Maven group changed from io.github.vaxcer to org.vaxcer in 1.4.1. " +
-                "Kotlin and Java packages moved from io.vaxcer to org.vaxcer in 1.5.0. Update your imports. " +
-                "Maven follows the 1.4.1 relocation POM automatically. Set groupId to org.vaxcer in pom.xml. " +
-                "With Gradle or other build tools, verify that dependencies resolve to org.vaxcer. " +
-                "See https://vaxcer.org/en/reference/changelog and https://central.sonatype.com/artifact/org.vaxcer/vaxcer/versions"
     }
 }

@@ -11,30 +11,17 @@ class StartupLoggerTest {
     private val lines = mutableListOf<String>()
 
     @Test
-    fun `the namespace warning appears once at startup`() {
-        val warnings = mutableListOf<String>()
-        val logger = StartupLogger(Environment.empty(), "Orders", StartupLog(), lines::add, warnings::add)
-        logger.starting()
-        logger.ready(10)
-        assertEquals(1, warnings.size)
-        assertTrue(warnings.single().contains("io.github.vaxcer"))
-    }
+    fun `startup prints no namespace-migration line and a custom entry with that ID renders once`() {
+        val default = StartupLogger(Environment.empty(), "Orders", StartupLog(), lines::add)
+        default.starting()
+        default.ready(10)
+        assertEquals(listOf("Starting", "Active", "Configuration", "Started"), lines.map { it.substringBefore(' ') })
+        lines.clear()
 
-    @Test
-    fun `the migration entry respects startup exclusions and replacements`() {
-        val warnings = mutableListOf<String>()
-        val excluded = Environment.of("vaxcer.startup.exclude" to "namespace-migration")
-        StartupLogger(excluded, "Orders", StartupLog(), lines::add, warnings::add).starting()
-        for (options in listOf(
-            StartupLog().apply { remove("namespace-migration") },
-            StartupLog().apply { enabled = false },
-            StartupLog().apply { entry("namespace-migration") { "Check the build" } },
-        )) {
-            val logger = StartupLogger(Environment.empty(), "Orders", options, lines::add, warnings::add)
-            logger.starting()
-            logger.ready(10)
-        }
-        assertTrue(warnings.isEmpty())
+        val options = StartupLog().apply { entry("namespace-migration") { "Check the build" } }
+        val custom = StartupLogger(Environment.empty(), "Orders", options, lines::add)
+        custom.starting()
+        custom.ready(10)
         assertEquals(1, lines.count { it == "Check the build" })
     }
 
