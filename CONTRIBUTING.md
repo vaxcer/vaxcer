@@ -66,7 +66,14 @@ Describe how each feature works. Use the release notes to explain when a feature
 
 Each push to `main` updates the development guides in [English](https://vaxcer.org/dev/en/) and [한국어](https://vaxcer.org/dev/). Use the version menu to open the stable guides in the same language.
 
-The site root serves the guides from the latest stable release tag. A successful CD publish job makes that tag's guides eligible for deployment. The CLI archives come from the latest stable tag whose library is available on Maven Central. After Maven Central serves the new version, run CD on `main` with the `docs` target to refresh the CLI, or wait for the next push to `main`.
+The site root serves the stable guides and CLI archives. Both come from the same commit.
+
+- When you push a stable `vX.Y.Z` tag and the upload to the Central Portal succeeds, CD deploys that tag.
+- When you push to `main`, CD deploys the highest stable tag, even if the upload of that tag failed.
+
+Snapshot and prerelease uploads do not change the site. To upload a snapshot, run CD manually on `main`.
+
+Publish the uploaded libraries in the Central Portal. Until Maven Central serves them, projects that the new CLI creates cannot download vaxcer. To deploy the site again, rerun the `build-docs` job in the latest CD run for `main`.
 
 To check the documentation, use Node.js 24 and build the site. The build fails on links to missing pages. It does not check heading anchors.
 

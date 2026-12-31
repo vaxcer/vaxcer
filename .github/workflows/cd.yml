@@ -9,9 +9,8 @@ on:
       target:
         description: Deployment target
         type: choice
-        default: docs
+        default: snapshot
         options:
-          - docs
           - snapshot
 
 permissions:
@@ -41,25 +40,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
       - name: Build and Test
         run: ./gradlew build
-      # Another Central Portal account owns io.github.vaxcer. Upload this bundle there after org.vaxcer is published.
-      - name: Sign Relocation POMs
-        if: github.event_name == 'push' && github.ref == 'refs/tags/v1.5.0'
-        run: |
-          ./gradlew :vaxcer{,-core,-runtime,-web,-data,-data:vaxcer-data-{exposed,flyway,komapper,kafka,redis},-metrics,-tracing,-security,-test,-ksp}:publishRelocationPublicationToRelocationRepository \
-            -PrelocateLegacy -PreleaseVersion=1.5.0 --no-configuration-cache
-        env:
-          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
-          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
-      - name: Save Relocation Bundle for the Central Portal
-        if: github.event_name == 'push' && github.ref == 'refs/tags/v1.5.0'
-        uses: actions/upload-artifact@v7
-        with:
-          name: io.github.vaxcer-1.5.0
-          path: |
-            build/relocation/
-            !build/relocation/**/maven-metadata.xml*
-            !build/relocation/**/*.asc.*
-          if-no-files-found: error
       - name: Publish Snapshot to Central Portal
         if: github.event_name == 'workflow_dispatch'
         shell: bash
@@ -88,12 +68,10 @@ jobs:
     if: >-
       ${{ !cancelled() && (
         (github.event_name == 'push' && !github.event.deleted && github.ref == 'refs/heads/main') ||
-        (github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-') && needs.publish.result == 'success') ||
-        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.target == 'docs')
+        (github.event_name == 'push' && github.ref_type == 'tag' && !contains(github.ref_name, '-') && needs.publish.result == 'success')
       ) }}
     permissions:
       contents: read
-      actions: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -105,44 +83,40 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: docs/package-lock.json
-      - name: Select release sources
+      - name: Select release tag
         id: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          UPLOADED_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-        run: bash .github/scripts/pages-releases.sh
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            tag="$GITHUB_REF_NAME"
+            commit="$GITHUB_SHA" # Match the uploaded libraries even if the tag moves.
+          else
+            tag=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+            commit="refs/tags/$tag"
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::No stable release tag was found."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v6
-        if: steps.release.outputs.cli_tag != ''
         with:
           distribution: temurin
           java-version: 25
           cache: gradle
       - name: Build release documentation and CLI
         env:
-          DOCS_TAG: ${{ steps.release.outputs.docs_tag }}
-          CLI_TAG: ${{ steps.release.outputs.cli_tag }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_COMMIT: ${{ steps.release.outputs.commit }}
         run: |
-          git worktree add --detach "$RUNNER_TEMP/release" "$DOCS_TAG"
-          if [[ -n "$CLI_TAG" ]]; then
-            git worktree add --detach "$RUNNER_TEMP/cli" "$CLI_TAG"
-            (
-              cd "$RUNNER_TEMP/cli"
-              ./gradlew :vaxcer-cli:distZip :vaxcer-cli:distTar -PreleaseVersion="${CLI_TAG#v}"
-            )
-            mkdir -p "$RUNNER_TEMP/release/docs/public/cli"
-            cp "$RUNNER_TEMP/cli/vaxcer-cli/build/distributions/"vaxcer.{tar,zip} "$RUNNER_TEMP/release/docs/public/cli/"
-          fi
+          git worktree add --detach "$RUNNER_TEMP/release" "$RELEASE_COMMIT"
+          (
+            cd "$RUNNER_TEMP/release"
+            ./gradlew :vaxcer-cli:distZip :vaxcer-cli:distTar -PreleaseVersion="${RELEASE_TAG#v}"
+          )
+          mkdir -p "$RUNNER_TEMP/release/docs/public/cli"
+          cp "$RUNNER_TEMP/release/vaxcer-cli/build/distributions/"vaxcer.{tar,zip} "$RUNNER_TEMP/release/docs/public/cli/"
           cd "$RUNNER_TEMP/release/docs"
-          # The 1.4.1 tag predates the custom domain and the shared page metadata.
-          if [[ "$DOCS_TAG" == "v1.4.1" ]]; then
-            cp "$GITHUB_WORKSPACE/docs/.vitepress/pages.mts" .vitepress/
-            sed -i "
-              s|^import { resolveExportedMarkdownLinks } .*|import { docsOrigin, pageConfig } from './pages.mts'|
-              /^const docsOrigin = /d
-              s|'/vaxcer/|'/|g
-              s|^  buildEnd: .*|  ...pageConfig(),|
-            " .vitepress/config.mts
-          fi
           npm ci
           npm run build -- --outDir "$RUNNER_TEMP/pages"
       - name: Build development documentation
