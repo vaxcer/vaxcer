@@ -94,7 +94,9 @@ public class DatabaseClient(public val database: Database) {
     public suspend fun isInTransaction(): Boolean = currentBinding() != null
 
     /** Returns the connection bound to this database in the current coroutine, if any. */
-    public suspend fun currentTransactionConnection(): Connection? = currentBinding()?.connection
+    public suspend fun currentTransactionConnection(): Connection? = boundConnection()
+
+    internal suspend fun boundConnection(): Connection? = currentBinding()?.connection
 
     private suspend fun currentBinding(): Binding? = currentCoroutineContext()[TransactionContext]?.bindings?.get(database)
 
@@ -102,7 +104,10 @@ public class DatabaseClient(public val database: Database) {
      * Binds an already active transaction. Its owner must commit, roll back, and release [connection].
      * Calls that join the transaction record `AFTER_COMMIT` events into the [PendingEvents] of the context that binds it.
      */
-    public suspend fun <T> withTransactionConnection(connection: Connection, block: suspend CoroutineScope.() -> T): T {
+    public suspend fun <T> withTransactionConnection(connection: Connection, block: suspend CoroutineScope.() -> T): T =
+        bindTransaction(connection, block)
+
+    internal suspend fun <T> bindTransaction(connection: Connection, block: suspend CoroutineScope.() -> T): T {
         val context = currentCoroutineContext()
         val bindings = context[TransactionContext]?.bindings.orEmpty()
         val current = bindings[database]
@@ -141,7 +146,7 @@ public class DatabaseClient(public val database: Database) {
      * Runs a transaction on a caller-supplied [connection] from this database. The caller retains the connection.
      * Supply an idle connection in auto-commit mode and use it sequentially. After commit or rollback,
      * this method restores auto-commit mode. Nested calls join the transaction on the same connection.
-     * Use [withTransactionConnection] when the caller already began a transaction.
+     * Use [org.vaxcer.data.r2dbc.withR2dbcTransaction] when the caller already began a transaction.
      * `AFTER_COMMIT` event listeners run after the commit while the caller still holds [connection].
      *
      * After an [UnknownCommitOutcomeException], the commit may still be in flight on [connection]. The caller must discard it.
@@ -158,7 +163,7 @@ public class DatabaseClient(public val database: Database) {
         val current = currentBinding()
         if (current?.connection === connection) return join(current, block)
         check(current == null) { "A different transaction is already active for this database" }
-        check(connection.isAutoCommit) { "The supplied connection must be in auto-commit mode. Use withTransactionConnection for an active transaction" }
+        check(connection.isAutoCommit) { "The supplied connection must be in auto-commit mode. Use withR2dbcTransaction for an active transaction" }
         val (result, listeners) = runTransaction(connection, isolation, readOnly, callerOwnsConnection = true, block)
         listeners.join()
         return result
@@ -188,7 +193,7 @@ public class DatabaseClient(public val database: Database) {
             }
             withContext(driverContext) { connection.beginTransaction(definition(level, readOnly)).awaitFirstOrNull() }
             val events = PendingEvents(currentCoroutineContext())
-            val result = withContext(events) { withTransactionConnection(connection, block) }
+            val result = withContext(events) { bindTransaction(connection, block) }
             currentCoroutineContext().ensureActive()
             commit(connection)
             // Start before cleanup: a cancelled caller can fail the release, but the data is already committed.
@@ -256,8 +261,8 @@ public class DatabaseClient(public val database: Database) {
 
     /** Set [ownTransactions] if [block] can leave a transaction open that this client did not start. */
     internal suspend fun <T> borrow(ownTransactions: Boolean = false, block: suspend (Connection) -> T): T {
-        currentTransactionConnection()?.let { return block(it) }
-        val connection = database.connectionFactory.borrowConnection()
+        boundConnection()?.let { return block(it) }
+        val connection = database.connections.borrowConnection()
         val outcome = runCatching { block(connection) }
         val interrupted = outcome.exceptionOrNull()?.isInterruption() == true || connection.isInterrupted()
         if (interrupted || connection.isAbandoned()) {
@@ -421,7 +426,7 @@ public class Query @JvmOverloads internal constructor(
 
     private suspend fun <T> withConnection(block: suspend (Connection) -> T): T {
         if (connection == null) return client.borrow { track(it, block) }
-        val active = client.currentTransactionConnection()
+        val active = client.boundConnection()
         check(active == null || active === connection) { "A different transaction is already active for this database" }
         return track(connection, block)
     }

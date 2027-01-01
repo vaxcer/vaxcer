@@ -3,6 +3,8 @@ package org.vaxcer.data.exposed
 import org.vaxcer.core.PendingEvents
 import org.vaxcer.data.DatabaseClient
 import org.vaxcer.data.Dialect
+import org.vaxcer.data.r2dbc.r2dbcConnectionFactory
+import org.vaxcer.data.r2dbc.withR2dbcTransaction
 import org.jetbrains.exposed.v1.core.vendors.H2Dialect
 import org.jetbrains.exposed.v1.core.vendors.MariaDBDialect
 import org.jetbrains.exposed.v1.core.vendors.MysqlDialect
@@ -27,7 +29,7 @@ public class ExposedAdapter(
     configure: R2dbcDatabaseConfig.Builder.() -> Unit = {},
 ) : AutoCloseable {
     public val database: R2dbcDatabase = R2dbcDatabase.connect(
-        connectionFactory = client.database.connectionFactory,
+        connectionFactory = client.database.r2dbcConnectionFactory,
         databaseConfig = R2dbcDatabaseConfig {
             explicitDialect = when (client.dialect) {
                 Dialect.POSTGRESQL -> PostgreSQLDialect()
@@ -65,7 +67,7 @@ public class ExposedAdapter(
                 val connection = connection().prepareStatement("SELECT 1", returnKeys = false).connection
                 // A savepoint or a reused outer transaction joins the binding and records into its events.
                 withContext(if (outer == null) events else EmptyCoroutineContext) {
-                    client.withTransactionConnection(connection) {
+                    client.withR2dbcTransaction(connection) {
                         val bound = currentCoroutineContext()[PendingEvents]
                         if (this@suspendTransaction !== outer && bound != null) track(this@suspendTransaction, bound, committed)
                         block(this@suspendTransaction)

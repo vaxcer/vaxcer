@@ -3,6 +3,8 @@ package org.vaxcer.data.komapper
 import io.r2dbc.spi.Wrapped
 import org.vaxcer.core.PendingEvents
 import org.vaxcer.data.DatabaseClient
+import org.vaxcer.data.r2dbc.r2dbcConnectionFactory
+import org.vaxcer.data.r2dbc.withR2dbcTransaction
 import org.komapper.r2dbc.DefaultR2dbcDatabaseConfig
 import org.komapper.r2dbc.R2dbcDatabase
 import org.komapper.r2dbc.R2dbcDatabaseConfig
@@ -23,7 +25,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 public class KomapperAdapter(
     private val client: DatabaseClient,
     config: R2dbcDatabaseConfig = DefaultR2dbcDatabaseConfig(
-        client.database.connectionFactory,
+        client.database.r2dbcConnectionFactory,
         R2dbcDialects.get(client.dialect.driver),
     ),
 ) {
@@ -41,7 +43,7 @@ public class KomapperAdapter(
      */
     public suspend fun <T> transaction(block: suspend R2dbcDatabase.() -> T): T {
         val session = database.config.session
-        val pool = client.database.connectionFactory
+        val pool = client.database.r2dbcConnectionFactory
         val factory = session.connectionFactory
         check(factory === pool || (factory as? Wrapped<*>)?.unwrap(pool.javaClass) === pool) {
             "A shared Komapper transaction requires a session backed by the Vaxcer connection pool"
@@ -60,7 +62,7 @@ public class KomapperAdapter(
                 val result = withContext((caller[Job] ?: EmptyCoroutineContext) + (events ?: EmptyCoroutineContext)) {
                     blockStarted.set(true)
                     session.useConnection { connection ->
-                        client.withTransactionConnection(connection) { database.block() }
+                        client.withR2dbcTransaction(connection) { database.block() }
                     }
                 }
                 // Komapper rolls back a rollback-only transaction and still returns the result.

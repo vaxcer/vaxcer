@@ -397,7 +397,7 @@ commit-timeout = "10s"
 
 The limit applies only to the commit. It does not include the time to get a connection or run the block. If the database does not respond in time, `db.transactional` throws `UnknownCommitOutcomeException`. The changes may or may not be saved. vaxcer does not roll back, and it discards the connection that it borrowed from the pool. If the driver reports a commit error before the limit, that error reaches the caller unchanged.
 
-The setting applies to commits that `DatabaseClient` makes. It does not apply to Exposed, Komapper, and MongoDB transactions or to a transaction passed to `withTransactionConnection`.
+The setting applies to commits that `DatabaseClient` makes. It does not apply to Exposed, Komapper, and MongoDB transactions or to a transaction passed to `withR2dbcTransaction`.
 
 Running the block again can apply the changes twice. Save a unique business key in the transaction, and look it up before you retry. In this example, `orders.request_id` has a `UNIQUE` constraint.
 
@@ -435,7 +435,7 @@ If the row exists, the commit succeeded. If it does not exist, the commit may st
 - If you open a transaction on another pool inside the block, the listeners for its events run when that inner transaction commits.
 - Listeners do not join the caller's transaction. In a listener, `db.transactional` and `adapter.transaction` open a new transaction.
 - `db.transactional(connection)` waits for the listeners while the caller still holds the connection. If all pooled connections are in use, a listener that borrows a connection can wait up to `pool.max-acquire-time`.
-- `db.withTransactionConnection` records no events. If you publish an event only inside this block, its `AFTER_COMMIT` listeners do not run.
+- `db.withR2dbcTransaction` records no events. If you publish an event only inside this block, its `AFTER_COMMIT` listeners do not run.
 
 ### Direct use of an R2DBC connection {#connections}
 
@@ -447,7 +447,7 @@ If you need the driver's statement API or a session lock, borrow an R2DBC connec
 | `db.withConnection { }` | Borrowed from the pool. Inside a transaction, the connection of that transaction | Callback. Inside a transaction, the outer `transactional` | vaxcer |
 | `db.sql(connection, sql)` | The connection you pass | Caller | Caller |
 | `db.transactional(connection) { }` | The connection you pass, in auto-commit mode | vaxcer | Caller |
-| `db.withTransactionConnection(connection) { }` | A connection with a transaction already started | Caller | Caller |
+| `db.withR2dbcTransaction(connection) { }` | A connection with a transaction already started | Caller | Caller |
 
 Follow these rules when you use `withConnection`.
 
@@ -469,11 +469,21 @@ In the following cases, stop using the connection because it may still be busy. 
 - `UnknownCommitOutcomeException` occurs.
 - The rollback or the auto-commit reset does not finish within 5 seconds. `R2dbcTimeoutException` is in the `suppressed` list of the original exception. If the transaction already committed, `db.transactional(connection)` throws `R2dbcTimeoutException`.
 
-### Connection sharing with external libraries {#external-connections}
+### Connection sharing with other R2DBC libraries {#external-connections}
 
-If an external library accepts an R2DBC connection, pass it the connection from `withConnection` inside `db.transactional`. The library must finish its work on that connection and must not commit or close it. If the library opens another connection from the pool, its work runs in a separate transaction.
+Import the extensions in the `org.vaxcer.data.r2dbc` package only to share a transaction or the connection pool with another R2DBC library.
 
-If the external library starts the transaction, pass its connection to `db.withTransactionConnection(connection) { … }`. vaxcer queries in the block use the same connection. The external library handles the commit, rollback, and connection release.
+| Extension | Description | Who closes the connection |
+| --- | --- | --- |
+| `db.currentR2dbcConnection()` | Returns the connection of the current transaction, or `null` if there is no transaction. | vaxcer |
+| `db.withR2dbcTransaction(connection) { }` | Runs the vaxcer queries in the block on a connection whose transaction the library started. | The library |
+| `db.database.r2dbcConnectionFactory` | The connection pool of vaxcer. A connection from it does not join a vaxcer transaction. | The code that opens it |
+
+To include the library's work in a transaction that vaxcer started, pass the library the connection from `db.currentR2dbcConnection()` inside `db.transactional`. The library must finish its work on that connection and must not commit or close it. If the library opens another connection from the pool, its work runs in a separate transaction.
+
+If the library starts the transaction, pass its connection to `db.withR2dbcTransaction(connection) { … }`. vaxcer queries in the block use the same connection. The library handles the commit, rollback, and connection release.
+
+vaxcer does not track queries on a connection opened with `r2dbcConnectionFactory`. If you close the connection before a cancelled query ends, the pool can reuse the connection while the query still runs.
 
 ### Transaction sharing between an ORM and vaxcer {#orm-transactions}
 

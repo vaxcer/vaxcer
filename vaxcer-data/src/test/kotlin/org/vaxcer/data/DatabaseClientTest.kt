@@ -21,6 +21,8 @@ import org.vaxcer.core.EventListener
 import org.vaxcer.core.EventPhase
 import org.vaxcer.core.EventPublisher
 import org.vaxcer.core.container.VaxelContainer
+import org.vaxcer.data.r2dbc.currentR2dbcConnection
+import org.vaxcer.data.r2dbc.withR2dbcTransaction
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -72,7 +74,7 @@ class DatabaseClientTest {
     private val connection = mockk<Connection>()
     private val factory = mockk<ConnectionFactory>()
     private val database = mockk<Database> {
-        every { connectionFactory } returns factory
+        every { connections } returns factory
         every { dialect } returns Dialect.POSTGRESQL
         every { commitTimeout } returns null
         every { cleanupTimeout } returns 5.seconds
@@ -436,9 +438,9 @@ class DatabaseClientTest {
     inner class CallerOwned {
         @Test
         fun `it reuses the connection and leaves commit and close to the caller`() = runBlocking {
-            client.withTransactionConnection(connection) {
+            client.withR2dbcTransaction(connection) {
                 client.transactional(connection) {
-                    client.transactional { assertSame(connection, client.currentTransactionConnection()) }
+                    client.transactional { assertSame(connection, client.currentR2dbcConnection()) }
                 }
             }
 
@@ -449,14 +451,14 @@ class DatabaseClientTest {
         @Test
         fun `it rejects a different connection and preserves the original binding`() = runBlocking {
             val other = mockk<Connection>()
-            client.withTransactionConnection(connection) {
+            client.withR2dbcTransaction(connection) {
                 assertFailsWith<IllegalStateException> {
-                    client.withTransactionConnection(other) { fail("Unexpected transaction replacement") }
+                    client.withR2dbcTransaction(other) { fail("Unexpected transaction replacement") }
                 }
                 assertFailsWith<IllegalStateException> {
                     client.transactional(other) { fail("Unexpected transaction on a second connection") }
                 }
-                assertSame(connection, client.currentTransactionConnection())
+                assertSame(connection, client.currentR2dbcConnection())
             }
             verify { other wasNot Called }
         }
@@ -690,7 +692,7 @@ class DatabaseClientTest {
         private val otherConnection = mockk<Connection>()
         private val otherFactory = mockk<ConnectionFactory>()
         private val other = DatabaseClient(mockk<Database> {
-            every { connectionFactory } returns otherFactory
+            every { connections } returns otherFactory
             every { dialect } returns Dialect.POSTGRESQL
             every { commitTimeout } returns null
             every { cleanupTimeout } returns 5.seconds
@@ -739,7 +741,7 @@ class DatabaseClientTest {
             }
             every { connection.commitTransaction() } returns flow<Void> { throw SQLException("Commit failed", "40001") }.asPublisher()
             assertFailsWith<SQLException> { client.transactional { events.publish(Created(2)) } }
-            client.withTransactionConnection(connection) { events.publish(Created(3)) }
+            client.withR2dbcTransaction(connection) { events.publish(Created(3)) }
 
             assertTrue(calls.none { it.startsWith("listener") })
         }

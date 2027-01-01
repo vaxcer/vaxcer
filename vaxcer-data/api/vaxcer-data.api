@@ -360,3 +360,9 @@ public class org/vaxcer/data/TableWhere {
 public final class org/vaxcer/data/UnknownCommitOutcomeException : java/lang/RuntimeException {
 }
 
+public final class org/vaxcer/data/r2dbc/R2dbcConnectionsKt {
+	public static final fun currentR2dbcConnection (Lorg/vaxcer/data/DatabaseClient;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun getR2dbcConnectionFactory (Lorg/vaxcer/data/Database;)Lio/r2dbc/spi/ConnectionFactory;
+	public static final fun withR2dbcTransaction (Lorg/vaxcer/data/DatabaseClient;Lio/r2dbc/spi/Connection;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+

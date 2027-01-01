@@ -397,7 +397,7 @@ commit-timeout = "10s"
 
 이 시간은 커밋에만 적용됩니다. 연결을 얻거나 블록을 실행하는 시간은 포함하지 않습니다. 데이터베이스가 제한 시간 안에 응답하지 않으면 `db.transactional`에서 `UnknownCommitOutcomeException`이 발생합니다. 이때 변경 사항이 저장됐는지는 알 수 없습니다. vaxcer는 롤백하지 않고 풀에서 빌린 연결을 폐기합니다. 제한 시간 전에 드라이버가 커밋 오류를 보고하면 그 오류를 그대로 전달합니다.
 
-이 설정은 `DatabaseClient`가 실행하는 커밋에 적용됩니다. Exposed, Komapper, MongoDB의 트랜잭션과 `withTransactionConnection`에 전달한 트랜잭션에는 적용되지 않습니다.
+이 설정은 `DatabaseClient`가 실행하는 커밋에 적용됩니다. Exposed, Komapper, MongoDB의 트랜잭션과 `withR2dbcTransaction`에 전달한 트랜잭션에는 적용되지 않습니다.
 
 블록을 다시 실행하면 변경 사항이 두 번 반영될 수 있습니다. 트랜잭션에서 고유한 업무 키를 함께 저장하고, 재시도하기 전에 그 키를 조회하세요. 다음 예제의 `orders.request_id`에는 `UNIQUE` 제약 조건이 있습니다.
 
@@ -435,7 +435,7 @@ suspend fun place(requestId: String, item: String) {
 - 블록 안에서 다른 풀의 트랜잭션을 열면, 그 안에서 발행한 이벤트의 리스너는 안쪽 트랜잭션이 커밋할 때 실행합니다.
 - 리스너는 호출한 쪽의 트랜잭션에 참여하지 않습니다. 리스너 안의 `db.transactional`과 `adapter.transaction`은 새 트랜잭션을 엽니다.
 - `db.transactional(connection)`은 호출한 쪽이 연결을 가진 채로 리스너를 기다립니다. 풀의 연결이 모두 사용 중이면, 연결을 빌리는 리스너는 `pool.max-acquire-time`까지 기다릴 수 있습니다.
-- `db.withTransactionConnection`은 이벤트를 기록하지 않습니다. 이 블록에서만 발행한 이벤트의 `AFTER_COMMIT` 리스너는 실행하지 않습니다.
+- `db.withR2dbcTransaction`은 이벤트를 기록하지 않습니다. 이 블록에서만 발행한 이벤트의 `AFTER_COMMIT` 리스너는 실행하지 않습니다.
 
 ### R2DBC 연결 직접 사용 {#connections}
 
@@ -447,7 +447,7 @@ suspend fun place(requestId: String, item: String) {
 | `db.withConnection { }` | 풀에서 빌린 연결. 트랜잭션 안에서는 그 트랜잭션의 연결 | 콜백. 트랜잭션 안에서는 바깥 `transactional` | vaxcer |
 | `db.sql(connection, sql)` | 전달한 연결 | 호출한 쪽 | 호출한 쪽 |
 | `db.transactional(connection) { }` | 자동 커밋 상태로 전달한 연결 | vaxcer | 호출한 쪽 |
-| `db.withTransactionConnection(connection) { }` | 트랜잭션이 이미 시작된 연결 | 호출한 쪽 | 호출한 쪽 |
+| `db.withR2dbcTransaction(connection) { }` | 트랜잭션이 이미 시작된 연결 | 호출한 쪽 | 호출한 쪽 |
 
 `withConnection`을 사용할 때는 다음을 지키세요.
 
@@ -469,11 +469,21 @@ suspend fun place(requestId: String, item: String) {
 - `UnknownCommitOutcomeException`이 발생한 경우
 - 롤백이나 자동 커밋 복원이 5초 안에 끝나지 않은 경우. `R2dbcTimeoutException`이 원래 예외의 `suppressed` 목록에 들어갑니다. 이미 커밋했다면 `db.transactional(connection)`에서 `R2dbcTimeoutException`이 발생합니다.
 
-### 외부 라이브러리와 연결 공유 {#external-connections}
+### 다른 R2DBC 라이브러리와 연결 공유 {#external-connections}
 
-외부 라이브러리가 R2DBC 연결을 받을 수 있으면 `db.transactional` 안에서 `withConnection`으로 받은 연결을 전달하세요. 라이브러리는 그 연결에서 작업을 끝내야 하고, 커밋하거나 연결을 닫지 않아야 합니다. 라이브러리가 풀에서 새 연결을 열면 별도 트랜잭션으로 실행됩니다.
+`org.vaxcer.data.r2dbc` 패키지의 확장은 트랜잭션이나 연결 풀을 다른 R2DBC 라이브러리와 함께 사용할 때만 import하세요.
 
-외부 라이브러리가 트랜잭션을 시작한다면 그 연결을 `db.withTransactionConnection(connection) { … }`에 전달하세요. 블록 안의 vaxcer 쿼리가 같은 연결을 사용합니다. 커밋, 롤백, 연결 반환은 외부 라이브러리가 맡습니다.
+| 확장 | 설명 | 연결을 닫는 쪽 |
+| --- | --- | --- |
+| `db.currentR2dbcConnection()` | 현재 트랜잭션의 연결을 반환합니다. 트랜잭션이 없으면 `null`을 반환합니다. | vaxcer |
+| `db.withR2dbcTransaction(connection) { }` | 라이브러리가 트랜잭션을 시작한 연결에서 블록의 vaxcer 쿼리를 실행합니다. | 라이브러리 |
+| `db.database.r2dbcConnectionFactory` | vaxcer의 연결 풀입니다. 여기서 연 연결은 vaxcer의 트랜잭션에 참여하지 않습니다. | 연결을 연 쪽 |
+
+vaxcer가 시작한 트랜잭션에 라이브러리의 작업을 넣으려면 `db.transactional` 안에서 `db.currentR2dbcConnection()`이 반환한 연결을 전달하세요. 라이브러리는 그 연결에서 작업을 끝내야 하고, 커밋하거나 연결을 닫지 않아야 합니다. 라이브러리가 풀에서 새 연결을 열면 별도 트랜잭션으로 실행됩니다.
+
+라이브러리가 트랜잭션을 시작한다면 그 연결을 `db.withR2dbcTransaction(connection) { … }`에 전달하세요. 블록 안의 vaxcer 쿼리가 같은 연결을 사용합니다. 커밋, 롤백, 연결 반환은 라이브러리가 맡습니다.
+
+vaxcer는 `r2dbcConnectionFactory`에서 연 연결의 쿼리를 추적하지 않습니다. 취소한 쿼리가 끝나기 전에 연결을 닫으면 풀이 그 연결을 다시 사용할 수 있습니다.
 
 ### ORM과 vaxcer의 트랜잭션 공유 {#orm-transactions}
 

@@ -39,7 +39,7 @@ class DatabaseHealthIndicatorTest {
 
     private fun indicator(create: Publisher<Connection>): DatabaseHealthIndicator {
         val factory = mockk<ConnectionFactory> { every { create() } returns create }
-        return DatabaseHealthIndicator(mockk<Database> { every { connectionFactory } returns factory })
+        return DatabaseHealthIndicator(mockk<Database> { every { connections } returns factory })
     }
 
     @Test
