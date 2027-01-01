@@ -73,3 +73,22 @@ jobs:
         run: docker build -f samples/native-check/Dockerfile -t vaxcer-native-check .
       - name: Run Native Checks
         run: docker run --rm vaxcer-native-check
+
+  notify:
+    needs: [build, docs, native]
+    if: >-
+      always() && github.event_name != 'pull_request_target'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Send Result to Discord
+        uses: sarisia/actions-status-discord@6503b7955d5dbd166d3800b17ebdb5e0cb965443 # v1.17.1
+        with:
+          webhook: ${{ secrets.DISCORD_CICD_STATUS_WEBHOOK_URL }}
+          ack_no_webhook: true # Pull requests from forks and Dependabot cannot read the secret.
+          status: ${{ contains(needs.*.result, 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'cancelled' || 'success' }}
+          url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          description: |
+            **Build and test:** ${{ needs.build.result }}
+            **Documentation:** ${{ needs.docs.result }}
+            **Native image:** ${{ needs.native.result }}
