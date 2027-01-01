@@ -39,7 +39,7 @@ rabbitmq = "5.39.0"
 prometheus = "1.10.0"
 nimbus-jose-jwt = "10.11.1"
 bcrypt = "0.10.2"
-opentelemetry = "1.68.0"
+opentelemetry = "1.69.1"
 
 [libraries]
 grpc-bom = { module = "io.grpc:grpc-bom", version.ref = "grpc" }
