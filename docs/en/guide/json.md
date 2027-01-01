@@ -47,6 +47,8 @@ To let a request omit a field, give it a default value. A nullable type such as 
 
 Reading or writing a data class without `@Serializable` returns 500. Check the plugin and `@Serializable` in the module that declares the DTO.
 
+The default codec can run your serializers and DTO initializers before it finds an error later in the body. For some bodies, it runs them twice. Do not write to a database, send a request, or cause other side effects in that code.
+
 ## Null values in request bodies {#null-values}
 
 To accept null elements or map values, add `?` to the type argument. If you send `[null]` to a handler that takes `List<Profile>`, the server returns 400 before calling the handler. The error message contains the position of the element, `[0]`. A handler that takes `List<Profile?>` accepts null elements.
