@@ -46,7 +46,7 @@ public class KomapperAdapter(
         check(factory === pool || (factory as? Wrapped<*>)?.unwrap(pool.javaClass) === pool) {
             "A shared Komapper transaction requires a session backed by the Vaxcer connection pool"
         }
-        check(client.currentTransactionConnection() == null || session.coroutineTransactionOperator.isActive()) {
+        check(!client.isInTransaction() || session.coroutineTransactionOperator.isActive()) {
             "Start KomapperAdapter.transaction before opening a transaction with another owner"
         }
         val caller = currentCoroutineContext()

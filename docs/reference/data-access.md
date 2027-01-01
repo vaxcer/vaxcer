@@ -367,6 +367,7 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 - 한 트랜잭션의 쿼리는 순서대로 실행하세요. 여러 코루틴에서 동시에 실행하지 마세요.
 - 다른 풀에서 연 트랜잭션은 따로 커밋하거나 롤백합니다.
 - 격리 수준과 읽기 전용 여부는 `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`처럼 지정합니다. `IsolationLevel`은 `io.r2dbc.spi` 패키지에 있습니다. [읽기 전용을 지원하는 데이터베이스](#database-support)
+- 현재 코루틴이 이 데이터베이스의 트랜잭션 안에서 실행 중인지는 `db.isInTransaction()`으로 확인합니다.
 
 ### 취소와 롤백 {#cancellation}
 

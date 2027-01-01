@@ -51,7 +51,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -64,7 +63,7 @@ data class Created(val id: Int)
 class SignupListener(private val calls: MutableList<String>, private val clients: List<DatabaseClient>) {
     @EventListener(phase = EventPhase.AFTER_COMMIT)
     suspend fun created(event: Created) {
-        val bound = clients.any { it.currentTransactionConnection() != null }
+        val bound = clients.any { it.isInTransaction() }
         calls += "listener:${event.id}" + if (bound) " bound" else ""
     }
 }
@@ -184,7 +183,7 @@ class DatabaseClientTest {
             }
 
             assertEquals("saved", result)
-            assertNull(client.currentTransactionConnection())
+            assertFalse(client.isInTransaction())
             verifySequence {
                 factory.create()
                 connection.beginTransaction(any<TransactionDefinition>())
@@ -342,7 +341,7 @@ class DatabaseClientTest {
                         }
                     }
                     assertEquals("saved", result)
-                    assertNull(client.currentTransactionConnection())
+                    assertFalse(client.isInTransaction())
                 }
 
                 verify { factory wasNot Called }
@@ -443,7 +442,7 @@ class DatabaseClientTest {
                 }
             }
 
-            assertNull(client.currentTransactionConnection())
+            assertFalse(client.isInTransaction())
             verify { listOf(factory, connection) wasNot Called }
         }
 

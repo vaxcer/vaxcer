@@ -367,6 +367,7 @@ In the example, `accounts.id` is the primary key. If an account does not exist, 
 - Run the queries of a transaction in sequence. Do not run them concurrently from several coroutines.
 - Transactions opened on other pools commit or roll back separately.
 - Set the isolation level and the read-only flag as in `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`. `IsolationLevel` is in the `io.r2dbc.spi` package. [Databases that support read-only transactions](#database-support)
+- To check whether the current coroutine runs in a transaction on this database, call `db.isInTransaction()`.
 
 ### Cancellation and rollback {#cancellation}
 

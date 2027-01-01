@@ -39,9 +39,9 @@ class KafkaOutboxTest {
 
     @Test
     fun `enqueue requires an active transaction and the relay requires its own transaction`() = runBlocking {
-        coEvery { db.currentTransactionConnection() } returns null
+        coEvery { db.isInTransaction() } returns false
         assertFailsWith<IllegalStateException> { outbox.enqueue("orders", byteArrayOf(2)) }
-        coEvery { db.currentTransactionConnection() } returns mockk()
+        coEvery { db.isInTransaction() } returns true
         assertFailsWith<IllegalStateException> { outbox.publishPending(publisher) }
         verify(exactly = 0) { db.sql(any()) }
     }
@@ -82,11 +82,11 @@ class KafkaOutboxTest {
             assertFailsWith<IllegalArgumentException> { outbox.enqueue(topic, null) }
         }
         assertFailsWith<IllegalArgumentException> { outbox.publishPending(publisher, limit = 0) }
-        coVerify(exactly = 0) { db.currentTransactionConnection() }
+        coVerify(exactly = 0) { db.isInTransaction() }
     }
 
     private fun prepareRelay() {
-        coEvery { db.currentTransactionConnection() } returns null
+        coEvery { db.isInTransaction() } returns false
         coEvery { db.transactional<Boolean>(isolation = IsolationLevel.READ_COMMITTED, block = any()) } coAnswers {
             coroutineScope(arg<suspend CoroutineScope.() -> Boolean>(2))
         }

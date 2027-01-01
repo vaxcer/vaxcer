@@ -90,6 +90,9 @@ public class DatabaseClient(public val database: Database) {
         configure: JsonColumns<T>.() -> Unit,
     ): EntityTable<T, ID> = EntityTable(this, T::class, ID::class, name, id, columns, JsonColumns<T>().apply(configure))
 
+    /** Whether the current coroutine runs in a transaction on this database. A transaction that SQL started in a session does not count. */
+    public suspend fun isInTransaction(): Boolean = currentBinding() != null
+
     /** Returns the connection bound to this database in the current coroutine, if any. */
     public suspend fun currentTransactionConnection(): Connection? = currentBinding()?.connection
 
@@ -383,7 +386,7 @@ public class Query @JvmOverloads internal constructor(
     /** Executes an INSERT and returns the database-generated key. */
     public suspend fun <K : Any> executeReturningKey(column: String, type: KClass<K>): K = withConnection { connection ->
         val statement = statement(connection).returnGeneratedValues(column)
-        val inTransaction = client.currentTransactionConnection() != null
+        val inTransaction = client.isInTransaction()
         var key: K? = null
         statement.execute().asFlow().collect { result ->
             result.map { row, metadata ->
@@ -400,7 +403,7 @@ public class Query @JvmOverloads internal constructor(
 
     internal fun <T : Any> rows(mapper: RowMapper<T>, batchSize: Int = Channel.BUFFERED): Flow<T> = flow {
         withConnection { connection ->
-            val inTransaction = client.currentTransactionConnection() != null
+            val inTransaction = client.isInTransaction()
             statement(connection).execute().asFlow().collect { result ->
                 // Drivers pass the same metadata for every row of a result. Resolve the column names once.
                 var described: RowMetadata? = null
@@ -426,7 +429,7 @@ public class Query @JvmOverloads internal constructor(
     private suspend fun <T> track(connection: Connection, block: suspend (Connection) -> T): T =
         runCatching { block(connection) }
             // A driver exception is the answer of the database. After any other failure, the query can still run.
-            .onFailure { if (it !is R2dbcException || it.isInterruption()) markUnfinished(connection, client.currentTransactionConnection() != null) }
+            .onFailure { if (it !is R2dbcException || it.isInterruption()) markUnfinished(connection, client.isInTransaction()) }
             .getOrThrow()
 
     /** Rows can remain when reading or collecting a row fails, even with a driver exception. */

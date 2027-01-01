@@ -29,6 +29,7 @@ public final class org/vaxcer/data/DatabaseClient {
 	public final fun currentTransactionConnection (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getDatabase ()Lorg/vaxcer/data/Database;
 	public final fun getDialect ()Lorg/vaxcer/data/Dialect;
+	public final fun isInTransaction (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun sql (Lio/r2dbc/spi/Connection;Ljava/lang/String;)Lorg/vaxcer/data/Query;
 	public final fun sql (Ljava/lang/String;)Lorg/vaxcer/data/Query;
 	public final fun transactional (Lio/r2dbc/spi/Connection;Lio/r2dbc/spi/IsolationLevel;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

@@ -52,7 +52,7 @@ public class ExposedAdapter(
      * so the events published after it also run if the block then fails.
      */
     public suspend fun <T> transaction(block: suspend R2dbcTransaction.() -> T): T {
-        check(client.currentTransactionConnection() == null || database.transactionManager.currentOrNull() != null) {
+        check(!client.isInTransaction() || database.transactionManager.currentOrNull() != null) {
             "Start ExposedAdapter.transaction before opening a transaction with another owner"
         }
         val outer = database.transactionManager.currentOrNull()

@@ -61,7 +61,7 @@ public open class MappedTable<T : Any> @PublishedApi internal constructor(
         val rows = if (selection.empty) emptyFlow() else query.map(rowMapper).flow()
         if (!selection.locked) return rows
         return flow {
-            check(client.currentTransactionConnection() != null) { "Collect a locking query inside a transaction" }
+            check(client.isInTransaction()) { "Collect a locking query inside a transaction" }
             emitAll(rows)
         }
     }
