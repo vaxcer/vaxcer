@@ -74,7 +74,7 @@ Malformed JSON returns 400 before validation, so that response has no `errors` a
 
 vaxcer validates values bound with `@PathVariable`, `@RequestParam`, `@RequestHeader`, or `@RequestBody` before calling the handler. To apply a constraint to a query parameter, add `@RequestParam` even when the Kotlin and query parameter names match.
 
-**Constraints on `@FormField`, `@CookieValue`, and unannotated parameters are not supported.** Check those values in the handler.
+**Constraints on `@FormField`, `@CookieValue`, and unannotated parameters are not supported.** The application does not start if you add one. Check those values in the handler.
 
 ```kotlin
 package com.example

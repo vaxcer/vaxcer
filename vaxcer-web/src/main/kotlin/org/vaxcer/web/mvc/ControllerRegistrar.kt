@@ -214,8 +214,10 @@ public class ControllerRegistrar(
                 ?: parameter.annotation<RequestHeader>()?.resolveName(parameter.name)
                 ?: parameter.annotation<RequestBody>()?.let { parameter.name }
         }
-        if (names.all { it == null }) return null
         val constrained = firstConstrainedBinding(declarations, names) ?: return null
+        check(names[constrained.index] != null) {
+            "${parameters[constrained.index]}: place direct HTTP parameter constraints on path, query, header, or body parameters"
+        }
         val validation = checkNotNull(parameterValidation) {
             "${parameters[constrained.index]}: configure Jakarta Validation to validate HTTP parameters"
         }

@@ -1,5 +1,8 @@
 package org.vaxcer.web.mvc
 
+import jakarta.validation.Valid
+import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -36,5 +39,46 @@ class HttpParameterConstraintsTest {
             val method = type.java.getDeclaredMethod("save", array)
             assertNull(firstConstrainedBinding(httpParameterDeclarations(type, method), listOf("body")))
         }
+    }
+
+    private interface Contract {
+        fun inherited(page: Int, @NotBlank name: String)
+    }
+
+    private class Handlers : Contract {
+        fun alone(@NotBlank name: String) {}
+        fun besideUnconstrained(page: Int, @NotBlank name: String) {}
+        suspend fun direct(@Min(1) page: Int, @NotBlank name: String) {}
+        override fun inherited(@Min(1) page: Int, name: String) {}
+        fun cascaded(@Valid name: String) {}
+    }
+
+    private fun binding(method: String, vararg names: String?): ConstrainedBinding? {
+        val handler = Handlers::class.java.declaredMethods.single { it.name == method }
+        return firstConstrainedBinding(httpParameterDeclarations(Handlers::class, handler), names.toList())
+    }
+
+    @Test
+    fun `when only an unsupported parameter is constrained then it is found`() {
+        assertEquals(0, binding("alone", null)?.index)
+        assertEquals(1, binding("besideUnconstrained", "page", null)?.index)
+    }
+
+    @Test
+    fun `when supported and unsupported parameters are constrained then the unsupported one takes priority`() {
+        assertEquals(1, binding("direct", "page", null)?.index)
+        val inherited = binding("inherited", "page", null)
+        assertEquals(1, inherited?.index)
+        assertEquals(Contract::class.java, inherited?.method?.declaringClass)
+    }
+
+    @Test
+    fun `when only supported parameters are constrained then the first one is returned`() {
+        assertEquals(0, binding("direct", "page", "name")?.index)
+    }
+
+    @Test
+    fun `when an unsupported parameter is only marked Valid then it is not a constrained binding`() {
+        assertNull(binding("cascaded", null))
     }
 }
