@@ -34,6 +34,10 @@ public data class DatabaseProperties(
     }
 
     /** Parses the datasource URL and applies the configured username and password over URL credentials. */
+    @Deprecated(
+        message = "connectionOptions has no replacement. It is scheduled for removal in vaxcer 1.8.0 or later.",
+        level = DeprecationLevel.WARNING,
+    )
     public fun connectionOptions(): ConnectionFactoryOptions = parseUrl()
 
     internal fun parseUrl(): ConnectionFactoryOptions {

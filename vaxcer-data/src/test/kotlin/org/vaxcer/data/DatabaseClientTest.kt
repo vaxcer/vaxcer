@@ -70,6 +70,7 @@ class SignupListener(private val calls: MutableList<String>, private val clients
     }
 }
 
+@Suppress("DEPRECATION") // Covers the R2DBC functions until their removal.
 class DatabaseClientTest {
     private val connection = mockk<Connection>()
     private val factory = mockk<ConnectionFactory>()

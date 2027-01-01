@@ -107,6 +107,7 @@ class QueryTest {
     }
 
     @Test
+    @Suppress("DEPRECATION") // Covers the R2DBC functions until their removal.
     fun `when a session is supplied then reads and writes use it without changing its lifecycle`() = runBlocking {
         val db = DatabaseClient(mockk<Database> { every { dialect } returns Dialect.POSTGRESQL })
         val statement = mockk<Statement> {

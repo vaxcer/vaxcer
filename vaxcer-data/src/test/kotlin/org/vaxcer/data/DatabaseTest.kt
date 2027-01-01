@@ -28,6 +28,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+@Suppress("DEPRECATION") // Covers the R2DBC functions until their removal.
 class DatabaseTest {
     private val events = mutableListOf<String>()
     private fun event(name: String): Publisher<Void> = Mono.fromRunnable { events += name }

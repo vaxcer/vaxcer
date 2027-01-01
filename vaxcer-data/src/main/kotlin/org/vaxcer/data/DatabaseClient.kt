@@ -78,6 +78,11 @@ public class DatabaseClient(public val database: Database) {
     public fun sql(sql: String): Query = Query(this, sql)
 
     /** Runs SQL on a connection borrowed from this database. Consume results before releasing the connection. */
+    @Deprecated(
+        message = "Use sql on the session from withSession instead. sql with an R2DBC Connection is scheduled for removal in vaxcer 1.8.0 or later.",
+        replaceWith = ReplaceWith("connection.sql(sql)"),
+        level = DeprecationLevel.WARNING,
+    )
     public fun sql(connection: Connection, sql: String): Query = Query(this, sql, connection)
 
     /** Maps a table with one or more primary key columns. */
@@ -107,6 +112,11 @@ public class DatabaseClient(public val database: Database) {
     public suspend fun isInTransaction(): Boolean = currentBinding() != null
 
     /** Returns the connection bound to this database in the current coroutine, if any. */
+    @Deprecated(
+        message = "Use currentR2dbcConnection from org.vaxcer.data.r2dbc instead, or isInTransaction to check for a transaction. currentTransactionConnection is scheduled for removal in vaxcer 1.8.0 or later.",
+        replaceWith = ReplaceWith("currentR2dbcConnection()", "org.vaxcer.data.r2dbc.currentR2dbcConnection"),
+        level = DeprecationLevel.WARNING,
+    )
     public suspend fun currentTransactionConnection(): Connection? = boundConnection()
 
     internal suspend fun boundConnection(): Connection? = currentBinding()?.connection
@@ -117,6 +127,11 @@ public class DatabaseClient(public val database: Database) {
      * Binds an already active transaction. Its owner must commit, roll back, and release [connection].
      * Calls that join the transaction record `AFTER_COMMIT` events into the [PendingEvents] of the context that binds it.
      */
+    @Deprecated(
+        message = "Use withR2dbcTransaction from org.vaxcer.data.r2dbc instead. withTransactionConnection is scheduled for removal in vaxcer 1.8.0 or later.",
+        replaceWith = ReplaceWith("withR2dbcTransaction(connection, block)", "org.vaxcer.data.r2dbc.withR2dbcTransaction"),
+        level = DeprecationLevel.WARNING,
+    )
     public suspend fun <T> withTransactionConnection(connection: Connection, block: suspend CoroutineScope.() -> T): T =
         bindTransaction(connection, block)
 
@@ -157,6 +172,10 @@ public class DatabaseClient(public val database: Database) {
     ): T = transaction(isolation.toR2dbc(), readOnly, block)
 
     /** Runs all queries in [block] in one transaction with an R2DBC [isolation] level. */
+    @Deprecated(
+        message = "Use TransactionIsolation instead. transactional with an R2DBC IsolationLevel is scheduled for removal in vaxcer 1.8.0 or later.",
+        level = DeprecationLevel.WARNING,
+    )
     public suspend fun <T> transactional(
         isolation: IsolationLevel? = null,
         readOnly: Boolean = false,
@@ -182,6 +201,11 @@ public class DatabaseClient(public val database: Database) {
      * is suppressed on the original failure. If the transaction already committed, this method throws it.
      * If the connection comes from [withConnection], stop using it. The client discards it when that block returns.
      */
+    @Deprecated(
+        message = "Use transactional on the session from withSession instead. transactional with an R2DBC Connection is scheduled for removal in vaxcer 1.8.0 or later.",
+        replaceWith = ReplaceWith("connection.transactional(isolation, readOnly, block)"),
+        level = DeprecationLevel.WARNING,
+    )
     public suspend fun <T> transactional(
         connection: Connection,
         isolation: IsolationLevel? = null,
@@ -318,6 +342,11 @@ public class DatabaseClient(public val database: Database) {
      * After a cancellation or an incomplete flow collection, the connection returns to the pool in the background once the database answers.
      * The client cannot see a cancelled driver statement if [block] handles the cancellation. Let the exception leave [block].
      */
+    @Deprecated(
+        message = "Use withSession instead. withConnection is scheduled for removal in vaxcer 1.8.0 or later.",
+        replaceWith = ReplaceWith("withSession(block)"),
+        level = DeprecationLevel.WARNING,
+    )
     public suspend fun <T> withConnection(block: suspend (Connection) -> T): T = borrow(ownTransactions = true, block)
 
     /** Set [ownTransactions] if [block] can leave a transaction open that this client did not start. */
