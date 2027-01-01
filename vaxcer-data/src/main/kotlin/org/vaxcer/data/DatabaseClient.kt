@@ -47,6 +47,19 @@ private val connectionCleanup = NonCancellable + Dispatchers.Unconfined
 /** Whether the query may still run. A flow collection that stops early also counts. */
 private suspend fun Throwable.isInterruption(): Boolean = this is CancellationException || !currentCoroutineContext().isActive
 
+/** A driver exception is the answer of the database. After any other failure, the command can still run. */
+private suspend fun Throwable.leavesCommandRunning(): Boolean = this !is R2dbcException || isInterruption()
+
+/** Who uses the connection next after a transaction ends. */
+internal enum class ConnectionOwner { POOL, SESSION, CALLER }
+
+internal fun TransactionIsolation.toR2dbc(): IsolationLevel = when (this) {
+    TransactionIsolation.READ_UNCOMMITTED -> IsolationLevel.READ_UNCOMMITTED
+    TransactionIsolation.READ_COMMITTED -> IsolationLevel.READ_COMMITTED
+    TransactionIsolation.REPEATABLE_READ -> IsolationLevel.REPEATABLE_READ
+    TransactionIsolation.SERIALIZABLE -> IsolationLevel.SERIALIZABLE
+}
+
 /**
  * Executes SQL with suspending operations that leave the event loop free.
  *
@@ -132,12 +145,27 @@ public class DatabaseClient(public val database: Database) {
      * Run queries sequentially inside the block. A transaction uses one connection.
      */
     public suspend fun <T> transactional(
+        readOnly: Boolean = false,
+        block: suspend CoroutineScope.() -> T,
+    ): T = transaction(null, readOnly, block)
+
+    /** Runs all queries in [block] in one transaction with the given [isolation] level. A call that joins a transaction ignores [isolation]. */
+    public suspend fun <T> transactional(
+        isolation: TransactionIsolation,
+        readOnly: Boolean = false,
+        block: suspend CoroutineScope.() -> T,
+    ): T = transaction(isolation.toR2dbc(), readOnly, block)
+
+    /** Runs all queries in [block] in one transaction with an R2DBC [isolation] level. */
+    public suspend fun <T> transactional(
         isolation: IsolationLevel? = null,
         readOnly: Boolean = false,
         block: suspend CoroutineScope.() -> T,
-    ): T {
+    ): T = transaction(isolation, readOnly, block)
+
+    private suspend fun <T> transaction(isolation: IsolationLevel?, readOnly: Boolean, block: suspend CoroutineScope.() -> T): T {
         currentBinding()?.let { return join(it, block) }
-        val (result, listeners) = borrow { runTransaction(it, isolation, readOnly, callerOwnsConnection = false, block) }
+        val (result, listeners) = borrow { runTransaction(it, isolation, readOnly, ConnectionOwner.POOL, block) }
         listeners.join()
         return result
     }
@@ -159,12 +187,24 @@ public class DatabaseClient(public val database: Database) {
         isolation: IsolationLevel? = null,
         readOnly: Boolean = false,
         block: suspend CoroutineScope.() -> T,
+    ): T = transactionOn(connection, isolation, readOnly, ConnectionOwner.CALLER, block)
+
+    /** Runs a transaction on a connection that [owner] keeps, or joins the transaction that is active on it. */
+    internal suspend fun <T> transactionOn(
+        connection: Connection,
+        isolation: IsolationLevel?,
+        readOnly: Boolean,
+        owner: ConnectionOwner,
+        block: suspend CoroutineScope.() -> T,
     ): T {
         val current = currentBinding()
         if (current?.connection === connection) return join(current, block)
         check(current == null) { "A different transaction is already active for this database" }
-        check(connection.isAutoCommit) { "The supplied connection must be in auto-commit mode. Use withR2dbcTransaction for an active transaction" }
-        val (result, listeners) = runTransaction(connection, isolation, readOnly, callerOwnsConnection = true, block)
+        check(connection.isAutoCommit) {
+            if (owner == ConnectionOwner.SESSION) "SQL started a transaction in this session. End it before you call transactional"
+            else "The supplied connection must be in auto-commit mode. Use withR2dbcTransaction for an active transaction"
+        }
+        val (result, listeners) = runTransaction(connection, isolation, readOnly, owner, block)
         listeners.join()
         return result
     }
@@ -173,13 +213,14 @@ public class DatabaseClient(public val database: Database) {
         connection: Connection,
         isolation: IsolationLevel?,
         readOnly: Boolean,
-        callerOwnsConnection: Boolean,
+        owner: ConnectionOwner,
         block: suspend CoroutineScope.() -> T,
     ): Pair<T, Job> {
         currentCoroutineContext().ensureActive()
         // Finish an in-flight operation before handing a borrowed session back to its caller.
-        val driverContext = if (callerOwnsConnection) NonCancellable else EmptyCoroutineContext
+        val driverContext = if (owner == ConnectionOwner.CALLER) NonCancellable else EmptyCoroutineContext
         var replacedH2Level: String? = null
+        var started = false
         val outcome = runCatching {
             val level = when (dialect) {
                 Dialect.H2 -> {
@@ -192,6 +233,7 @@ public class DatabaseClient(public val database: Database) {
                 else -> isolation
             }
             withContext(driverContext) { connection.beginTransaction(definition(level, readOnly)).awaitFirstOrNull() }
+            started = true
             val events = PendingEvents(currentCoroutineContext())
             val result = withContext(events) { bindTransaction(connection, block) }
             currentCoroutineContext().ensureActive()
@@ -199,15 +241,17 @@ public class DatabaseClient(public val database: Database) {
             // Start before cleanup: a cancelled caller can fail the release, but the data is already committed.
             result to events.start()
         }
+        val failure = outcome.exceptionOrNull()
+        // BEGIN can still take effect. The next query of the session would then run in a transaction that nobody commits.
+        if (owner == ConnectionOwner.SESSION && !started && failure?.leavesCommandRunning() == true) connection.abandon()
         // The commit may still be in flight. A rollback or session reset could wait without a limit.
         if (connection.isAbandoned()) return outcome.getOrThrow()
-        val failure = outcome.exceptionOrNull()
         try {
             withContext(connectionCleanup) {
                 // These commands wait behind an unanswered query, so the caller needs a limit.
                 withTimeoutOrNull(database.cleanupTimeout) {
                     if (failure != null) connection.rollbackTransaction().awaitFirstOrNull()
-                    if (callerOwnsConnection && !connection.isAutoCommit) connection.setAutoCommit(true).awaitFirstOrNull()
+                    if (owner != ConnectionOwner.POOL && !connection.isAutoCommit) connection.setAutoCommit(true).awaitFirstOrNull()
                     replacedH2Level?.let { setH2Level(connection, it) }
                     true
                 } ?: run {
@@ -239,14 +283,31 @@ public class DatabaseClient(public val database: Database) {
 
     /** The H2 driver does not apply isolation levels to the session. Set the level with SQL and return the one it replaced. */
     private suspend fun replaceH2Level(connection: Connection, level: String): String? {
-        val previous = sql(connection, "SELECT ISOLATION_LEVEL FROM INFORMATION_SCHEMA.SESSIONS WHERE SESSION_ID = SESSION_ID()").mapTo<String>().one()
+        val previous = Query(this, "SELECT ISOLATION_LEVEL FROM INFORMATION_SCHEMA.SESSIONS WHERE SESSION_ID = SESSION_ID()", connection)
+            .mapTo<String>().one()
         if (previous == level) return null
         setH2Level(connection, level)
         return previous
     }
 
     private suspend fun setH2Level(connection: Connection, level: String) {
-        sql(connection, "SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL $level").execute()
+        Query(this, "SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL $level", connection).execute()
+    }
+
+    /**
+     * Opens a session that runs all its queries and transactions on one connection, and ends it when [block] returns.
+     * Inside a transaction on this database, the session uses the connection of that transaction.
+     * If [block] leaves a transaction open that it started with SQL, rolls it back.
+     * A release failure propagates after success and is suppressed on a failure from [block].
+     * After a query that did not finish, the connection returns to the pool in the background once the database answers.
+     */
+    public suspend fun <T> withSession(block: suspend (DatabaseSession) -> T): T = borrow(ownTransactions = true) { connection ->
+        val session = DatabaseSession(this, connection)
+        try {
+            block(session)
+        } finally {
+            session.close()
+        }
     }
 
     /**
@@ -333,6 +394,12 @@ public class Query @JvmOverloads internal constructor(
     private val connection: Connection? = null,
     parsed: NamedSql? = null,
 ) {
+    private var session: DatabaseSession? = null
+
+    internal constructor(client: DatabaseClient, sql: String, session: DatabaseSession) : this(client, sql) {
+        this.session = session
+    }
+
     private val named by lazy { parsed ?: NamedSql(sql, client.dialect) }
     private val namedBindings = LinkedHashMap<String, NamedSql.Binding>()
     private val indexedBindings = LinkedHashMap<Int, NamedSql.Binding>()
@@ -425,7 +492,7 @@ public class Query @JvmOverloads internal constructor(
     }
 
     private suspend fun <T> withConnection(block: suspend (Connection) -> T): T {
-        if (connection == null) return client.borrow { track(it, block) }
+        val connection = session?.connection() ?: connection ?: return client.borrow { track(it, block) }
         val active = client.boundConnection()
         check(active == null || active === connection) { "A different transaction is already active for this database" }
         return track(connection, block)
@@ -433,8 +500,7 @@ public class Query @JvmOverloads internal constructor(
 
     private suspend fun <T> track(connection: Connection, block: suspend (Connection) -> T): T =
         runCatching { block(connection) }
-            // A driver exception is the answer of the database. After any other failure, the query can still run.
-            .onFailure { if (it !is R2dbcException || it.isInterruption()) markUnfinished(connection, client.isInTransaction()) }
+            .onFailure { if (it.leavesCommandRunning()) markUnfinished(connection, client.isInTransaction()) }
             .getOrThrow()
 
     /** Rows can remain when reading or collecting a row fails, even with a driver exception. */

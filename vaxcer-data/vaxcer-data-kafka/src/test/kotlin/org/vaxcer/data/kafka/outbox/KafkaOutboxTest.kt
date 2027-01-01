@@ -5,12 +5,12 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import io.r2dbc.spi.IsolationLevel
 import org.vaxcer.data.DatabaseClient
 import org.vaxcer.data.Dialect
 import org.vaxcer.data.MappedQuery
 import org.vaxcer.data.Query
 import org.vaxcer.data.RowMapper
+import org.vaxcer.data.TransactionIsolation
 import org.vaxcer.messaging.MessagePublisher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -87,7 +87,7 @@ class KafkaOutboxTest {
 
     private fun prepareRelay() {
         coEvery { db.isInTransaction() } returns false
-        coEvery { db.transactional<Boolean>(isolation = IsolationLevel.READ_COMMITTED, block = any()) } coAnswers {
+        coEvery { db.transactional<Boolean>(isolation = TransactionIsolation.READ_COMMITTED, block = any()) } coAnswers {
             coroutineScope(arg<suspend CoroutineScope.() -> Boolean>(2))
         }
         val select = mockk<Query>()

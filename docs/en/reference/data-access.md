@@ -366,7 +366,7 @@ In the example, `accounts.id` is the primary key. If an account does not exist, 
 - Clients that use the same pool share one connection inside the block. Functions called from the block join the same transaction.
 - Run the queries of a transaction in sequence. Do not run them concurrently from several coroutines.
 - Transactions opened on other pools commit or roll back separately.
-- Set the isolation level and the read-only flag as in `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`. `IsolationLevel` is in the `io.r2dbc.spi` package. [Databases that support read-only transactions](#database-support)
+- Set the isolation level and the read-only flag as in `transactional(isolation = TransactionIsolation.SERIALIZABLE, readOnly = true) { }`. The values of `TransactionIsolation` are `READ_UNCOMMITTED`, `READ_COMMITTED`, `REPEATABLE_READ`, and `SERIALIZABLE`. [Databases that support read-only transactions](#database-support)
 - To check whether the current coroutine runs in a transaction on this database, call `db.isInTransaction()`.
 
 ### Cancellation and rollback {#cancellation}
@@ -434,44 +434,46 @@ If the row exists, the commit succeeded. If it does not exist, the commit may st
 - If a `transactional` call joins an outer transaction, the listeners for its events run when the outer transaction commits. This also applies when the call joins again from inside a transaction on another pool.
 - If you open a transaction on another pool inside the block, the listeners for its events run when that inner transaction commits.
 - Listeners do not join the caller's transaction. In a listener, `db.transactional` and `adapter.transaction` open a new transaction.
-- `db.transactional(connection)` waits for the listeners while the caller still holds the connection. If all pooled connections are in use, a listener that borrows a connection can wait up to `pool.max-acquire-time`.
+- `session.transactional` waits for the listeners while the [session](#connections) still holds its connection. If all pooled connections are in use, a listener that borrows a connection can wait up to `pool.max-acquire-time`.
 - `db.withR2dbcTransaction` records no events. If you publish an event only inside this block, its `AFTER_COMMIT` listeners do not run.
 
-### Direct use of an R2DBC connection {#connections}
+### Sessions on one connection {#connections}
 
-If you need the driver's statement API or a session lock, borrow an R2DBC connection with `db.withConnection { connection -> … }`. The following functions differ in where the connection comes from and who ends the transaction.
+If several queries need the same connection, for example while you hold a session lock, use `db.withSession { session -> … }`. The session borrows one connection from the pool and returns it when the block ends. The following functions differ in the connection that they use and in when they commit.
 
-| Function | Connection | Commit and rollback | Connection release |
-| --- | --- | --- | --- |
-| `db.transactional { }` | Borrowed from the pool | vaxcer | vaxcer |
-| `db.withConnection { }` | Borrowed from the pool. Inside a transaction, the connection of that transaction | Callback. Inside a transaction, the outer `transactional` | vaxcer |
-| `db.sql(connection, sql)` | The connection you pass | Caller | Caller |
-| `db.transactional(connection) { }` | The connection you pass, in auto-commit mode | vaxcer | Caller |
-| `db.withR2dbcTransaction(connection) { }` | A connection with a transaction already started | Caller | Caller |
+| Function | Connection | Commit or rollback |
+| --- | --- | --- |
+| `db.transactional { }` | Borrowed from the pool | When the block ends |
+| `session.sql(sql)` | The session's connection | After each query. Inside a transaction, when the outer `transactional` ends |
+| `session.transactional { }` | The session's connection | When the block ends. For a nested call, when the outer `transactional` ends |
 
-Follow these rules when you use `withConnection`.
+A session that you open inside a transaction uses the connection of that transaction. Its queries commit or roll back together with the outer transaction.
 
-- Run all operations that need the same session on the `connection` that the callback receives. Outside a transaction, `db.sql(sql)` and `db.transactional { }` can borrow another connection.
-- Run queries in sequence, and collect the results before the callback ends. Release session locks in the callback too.
-- If the callback starts a transaction itself, commit it in the callback. vaxcer rolls back a transaction that is still open when the callback ends.
-- If you cancel a query that you ran with `connection.createStatement(sql)`, let the exception leave the callback. vaxcer cannot track this query. If the callback handles the exception, the pool can reuse the connection while the query still runs. vaxcer tracks a query run with `db.sql(connection, sql)` even if the callback handles the timeout.
+Follow these rules when you use a session.
 
-If only the connection release fails, `withConnection` throws that exception. If both the callback and the release fail, it throws the callback's exception with the release error in its `suppressed` list.
+- Run all operations that need the same connection with `session.sql` and `session.transactional`. Inside `session.transactional`, `db.sql` also uses the session's connection. Outside a transaction, `db.sql` and `db.transactional` can borrow another connection.
+- Run queries in sequence, and collect the results before the block ends. Release session locks in the block too. After the block ends, the session and the queries created from it throw `IllegalStateException`.
+- If you start a transaction with SQL, commit it in the block. vaxcer rolls back a transaction that is still open when the block ends.
+
+If you handle a query timeout in the block, vaxcer returns the connection to the pool after the database answers. If no answer arrives within 5 seconds, vaxcer discards the connection.
+
+If only the connection release fails, `withSession` throws that exception. If both the block and the release fail, it throws the block's exception with the release error in its `suppressed` list.
 
 ### Successive transactions on one connection {#session-transactions}
 
-To commit one page at a time while you hold a session lock, call `db.transactional(connection) { … }` for each page inside `withConnection`. Each call commits on success and rolls back on failure. It then restores auto-commit mode on the connection. A nested call on the same connection joins the running transaction.
+To commit one page at a time while you hold a session lock, call `session.transactional { … }` for each page inside `withSession`. Each call commits on success and rolls back on failure. If you handle the failure in the block, you can keep using the session. A nested call joins the running transaction.
 
-If the call is cancelled while the transaction starts or commits, it still waits for the database to answer. The wait for the start has no limit, and [`commit-timeout`](#commit-timeout) applies to the wait for the commit.
+If the call is cancelled during the commit, it still waits for the database to answer. [`commit-timeout`](#commit-timeout) applies to this wait.
 
-In the following cases, stop using the connection because it may still be busy. vaxcer discards a connection borrowed with `withConnection` when the callback ends. If you opened the connection yourself, discard it yourself.
+In the following cases, you cannot use the session again because the state of its connection is unknown. Later calls throw `IllegalStateException`, and vaxcer discards the connection when the block ends. To continue, open a new session.
 
 - `UnknownCommitOutcomeException` occurs.
-- The rollback or the auto-commit reset does not finish within 5 seconds. `R2dbcTimeoutException` is in the `suppressed` list of the original exception. If the transaction already committed, `db.transactional(connection)` throws `R2dbcTimeoutException`.
+- The call is cancelled or times out while it waits for the transaction to start.
+- The rollback or the auto-commit reset does not finish within 5 seconds. `R2dbcTimeoutException` is in the `suppressed` list of the original exception. If the transaction already committed, `session.transactional` throws `R2dbcTimeoutException`.
 
 ### Connection sharing with other R2DBC libraries {#external-connections}
 
-Import the extensions in the `org.vaxcer.data.r2dbc` package only to share a transaction or the connection pool with another R2DBC library.
+Import the extensions in the `org.vaxcer.data.r2dbc` package only to share a transaction or the connection pool with another R2DBC library. For all other work, use `db.sql` and [sessions](#connections).
 
 | Extension | Description | Who closes the connection |
 | --- | --- | --- |

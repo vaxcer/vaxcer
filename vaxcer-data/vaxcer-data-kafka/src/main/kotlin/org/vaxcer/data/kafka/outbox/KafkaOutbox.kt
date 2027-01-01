@@ -1,8 +1,8 @@
 package org.vaxcer.data.kafka.outbox
 
-import io.r2dbc.spi.IsolationLevel
 import org.vaxcer.data.DatabaseClient
 import org.vaxcer.data.Dialect
+import org.vaxcer.data.TransactionIsolation
 import org.vaxcer.messaging.Message
 import org.vaxcer.messaging.MessageHeader
 import org.vaxcer.messaging.MessagePublisher
@@ -51,7 +51,7 @@ public class KafkaOutbox(private val database: DatabaseClient) {
         require(limit > 0) { "Outbox batch limit must be positive" }
         check(!database.isInTransaction()) { "Publish pending outbox events outside a transaction on this database" }
         repeat(limit) { sent ->
-            val published = database.transactional(isolation = IsolationLevel.READ_COMMITTED) {
+            val published = database.transactional(isolation = TransactionIsolation.READ_COMMITTED) {
                 val event = database.sql("""
                     SELECT event_id, topic, message_key, payload FROM vaxcer_kafka_outbox
                     ORDER BY sequence_id $firstRow FOR UPDATE SKIP LOCKED

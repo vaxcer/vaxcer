@@ -34,9 +34,14 @@ public final class org/vaxcer/data/DatabaseClient {
 	public final fun sql (Ljava/lang/String;)Lorg/vaxcer/data/Query;
 	public final fun transactional (Lio/r2dbc/spi/Connection;Lio/r2dbc/spi/IsolationLevel;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun transactional (Lio/r2dbc/spi/IsolationLevel;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun transactional (Lorg/vaxcer/data/TransactionIsolation;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun transactional (ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun transactional$default (Lorg/vaxcer/data/DatabaseClient;Lio/r2dbc/spi/Connection;Lio/r2dbc/spi/IsolationLevel;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun transactional$default (Lorg/vaxcer/data/DatabaseClient;Lio/r2dbc/spi/IsolationLevel;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun transactional$default (Lorg/vaxcer/data/DatabaseClient;Lorg/vaxcer/data/TransactionIsolation;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun transactional$default (Lorg/vaxcer/data/DatabaseClient;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun withConnection (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun withSession (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun withTransactionConnection (Lio/r2dbc/spi/Connection;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -61,6 +66,12 @@ public final class org/vaxcer/data/DatabaseProperties {
 	public final fun getUsername ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class org/vaxcer/data/DatabaseSession {
+	public final fun sql (Ljava/lang/String;)Lorg/vaxcer/data/Query;
+	public final fun transactional (Lorg/vaxcer/data/TransactionIsolation;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun transactional$default (Lorg/vaxcer/data/DatabaseSession;Lorg/vaxcer/data/TransactionIsolation;ZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class org/vaxcer/data/Dialect : java/lang/Enum {
@@ -355,6 +366,16 @@ public class org/vaxcer/data/TableWhere {
 	public final fun whereIn (Lkotlin/reflect/KProperty1;Lorg/vaxcer/data/EntityTable;Lkotlin/reflect/KProperty1;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun whereIn$default (Lorg/vaxcer/data/TableWhere;Lkotlin/reflect/KProperty1;Lorg/vaxcer/data/EntityTable;Lkotlin/reflect/KProperty1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun whereJsonText (Lkotlin/reflect/KProperty1;Ljava/util/List;Ljava/lang/String;)V
+}
+
+public final class org/vaxcer/data/TransactionIsolation : java/lang/Enum {
+	public static final field READ_COMMITTED Lorg/vaxcer/data/TransactionIsolation;
+	public static final field READ_UNCOMMITTED Lorg/vaxcer/data/TransactionIsolation;
+	public static final field REPEATABLE_READ Lorg/vaxcer/data/TransactionIsolation;
+	public static final field SERIALIZABLE Lorg/vaxcer/data/TransactionIsolation;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lorg/vaxcer/data/TransactionIsolation;
+	public static fun values ()[Lorg/vaxcer/data/TransactionIsolation;
 }
 
 public final class org/vaxcer/data/UnknownCommitOutcomeException : java/lang/RuntimeException {

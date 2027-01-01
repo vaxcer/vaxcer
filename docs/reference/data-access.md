@@ -366,7 +366,7 @@ suspend fun transfer(from: Long, to: Long, amount: Long) = db.transactional {
 - 같은 풀을 쓰는 클라이언트는 블록 안에서 연결 하나를 공유합니다. 블록에서 호출한 함수도 같은 트랜잭션에 참여합니다.
 - 한 트랜잭션의 쿼리는 순서대로 실행하세요. 여러 코루틴에서 동시에 실행하지 마세요.
 - 다른 풀에서 연 트랜잭션은 따로 커밋하거나 롤백합니다.
-- 격리 수준과 읽기 전용 여부는 `transactional(isolation = IsolationLevel.SERIALIZABLE, readOnly = true) { }`처럼 지정합니다. `IsolationLevel`은 `io.r2dbc.spi` 패키지에 있습니다. [읽기 전용을 지원하는 데이터베이스](#database-support)
+- 격리 수준과 읽기 전용 여부는 `transactional(isolation = TransactionIsolation.SERIALIZABLE, readOnly = true) { }`처럼 지정합니다. `TransactionIsolation`의 값은 `READ_UNCOMMITTED`, `READ_COMMITTED`, `REPEATABLE_READ`, `SERIALIZABLE`입니다. [읽기 전용을 지원하는 데이터베이스](#database-support)
 - 현재 코루틴이 이 데이터베이스의 트랜잭션 안에서 실행 중인지는 `db.isInTransaction()`으로 확인합니다.
 
 ### 취소와 롤백 {#cancellation}
@@ -434,44 +434,46 @@ suspend fun place(requestId: String, item: String) {
 - 바깥 트랜잭션에 합류한 `transactional`에서 발행한 이벤트의 리스너는 바깥 트랜잭션이 커밋할 때 실행합니다. 다른 풀의 트랜잭션 안에서 다시 합류해도 같습니다.
 - 블록 안에서 다른 풀의 트랜잭션을 열면, 그 안에서 발행한 이벤트의 리스너는 안쪽 트랜잭션이 커밋할 때 실행합니다.
 - 리스너는 호출한 쪽의 트랜잭션에 참여하지 않습니다. 리스너 안의 `db.transactional`과 `adapter.transaction`은 새 트랜잭션을 엽니다.
-- `db.transactional(connection)`은 호출한 쪽이 연결을 가진 채로 리스너를 기다립니다. 풀의 연결이 모두 사용 중이면, 연결을 빌리는 리스너는 `pool.max-acquire-time`까지 기다릴 수 있습니다.
+- `session.transactional`은 [세션](#connections)이 연결을 가진 채로 리스너를 기다립니다. 풀의 연결이 모두 사용 중이면, 연결을 빌리는 리스너는 `pool.max-acquire-time`까지 기다릴 수 있습니다.
 - `db.withR2dbcTransaction`은 이벤트를 기록하지 않습니다. 이 블록에서만 발행한 이벤트의 `AFTER_COMMIT` 리스너는 실행하지 않습니다.
 
-### R2DBC 연결 직접 사용 {#connections}
+### 한 연결을 사용하는 세션 {#connections}
 
-드라이버의 statement API나 세션 잠금이 필요하면 `db.withConnection { connection -> … }`으로 R2DBC 연결을 빌리세요. 다음 함수는 연결을 얻는 방법과 트랜잭션을 끝내는 주체가 다릅니다.
+세션 잠금을 유지할 때처럼 여러 쿼리에 같은 연결이 필요하면 `db.withSession { session -> … }`을 사용하세요. 세션은 풀에서 연결 하나를 빌리고 블록이 끝나면 반환합니다. 다음 함수는 사용하는 연결과 커밋하는 시점이 다릅니다.
 
-| 함수 | 사용하는 연결 | 커밋과 롤백 | 연결 반환 |
-| --- | --- | --- | --- |
-| `db.transactional { }` | 풀에서 빌린 연결 | vaxcer | vaxcer |
-| `db.withConnection { }` | 풀에서 빌린 연결. 트랜잭션 안에서는 그 트랜잭션의 연결 | 콜백. 트랜잭션 안에서는 바깥 `transactional` | vaxcer |
-| `db.sql(connection, sql)` | 전달한 연결 | 호출한 쪽 | 호출한 쪽 |
-| `db.transactional(connection) { }` | 자동 커밋 상태로 전달한 연결 | vaxcer | 호출한 쪽 |
-| `db.withR2dbcTransaction(connection) { }` | 트랜잭션이 이미 시작된 연결 | 호출한 쪽 | 호출한 쪽 |
+| 함수 | 사용하는 연결 | 커밋이나 롤백 |
+| --- | --- | --- |
+| `db.transactional { }` | 풀에서 빌린 연결 | 블록이 끝날 때 |
+| `session.sql(sql)` | 세션의 연결 | 쿼리마다. 트랜잭션 안에서는 바깥 `transactional`이 끝날 때 |
+| `session.transactional { }` | 세션의 연결 | 블록이 끝날 때. 중첩해 호출하면 바깥 `transactional`이 끝날 때 |
 
-`withConnection`을 사용할 때는 다음을 지키세요.
+트랜잭션 안에서 연 세션은 그 트랜잭션의 연결을 사용합니다. 세션에서 실행한 쿼리는 바깥 트랜잭션과 함께 커밋되거나 롤백됩니다.
 
-- 같은 세션이 필요한 작업은 모두 콜백이 받은 `connection`으로 실행하세요. 트랜잭션 밖에서 `db.sql(sql)`이나 `db.transactional { }`을 호출하면 다른 연결을 빌릴 수 있습니다.
-- 쿼리는 순서대로 실행하고, 콜백이 끝나기 전에 결과를 수집하세요. 세션 잠금도 콜백 안에서 해제하세요.
-- 콜백에서 직접 시작한 트랜잭션은 콜백 안에서 커밋하세요. 콜백이 끝날 때 열려 있는 트랜잭션은 vaxcer가 롤백합니다.
-- `connection.createStatement(sql)`로 실행한 쿼리를 취소했다면 예외를 콜백 밖으로 전달하세요. vaxcer는 이 쿼리를 추적하지 못합니다. 콜백에서 예외를 처리하면 쿼리가 끝나기 전에 풀이 연결을 재사용할 수 있습니다. `db.sql(connection, sql)`로 실행한 쿼리는 콜백에서 시간 초과를 처리해도 vaxcer가 추적합니다.
+세션을 사용할 때는 다음을 지키세요.
 
-연결 반환만 실패하면 `withConnection`에서 그 예외가 발생합니다. 콜백과 반환이 모두 실패하면 콜백의 예외가 발생하고, 반환 오류는 그 예외의 `suppressed` 목록에 들어갑니다.
+- 같은 연결이 필요한 작업은 모두 `session.sql`과 `session.transactional`로 실행하세요. `session.transactional` 안에서는 `db.sql`도 세션의 연결을 사용합니다. 트랜잭션 밖에서 `db.sql`이나 `db.transactional`을 호출하면 다른 연결을 빌릴 수 있습니다.
+- 쿼리는 순서대로 실행하고, 블록이 끝나기 전에 결과를 수집하세요. 세션 잠금도 블록 안에서 해제하세요. 블록이 끝난 뒤 세션이나 세션에서 만든 쿼리를 사용하면 `IllegalStateException`이 발생합니다.
+- SQL로 직접 시작한 트랜잭션은 블록 안에서 커밋하세요. 블록이 끝날 때 열려 있는 트랜잭션은 vaxcer가 롤백합니다.
+
+블록 안에서 쿼리의 시간 초과를 처리하면, vaxcer는 데이터베이스가 응답한 뒤에 연결을 풀에 반환합니다. 5초 안에 응답이 없으면 연결을 폐기합니다.
+
+연결 반환만 실패하면 `withSession`에서 그 예외가 발생합니다. 블록과 반환이 모두 실패하면 블록의 예외가 발생하고, 반환 오류는 그 예외의 `suppressed` 목록에 들어갑니다.
 
 ### 한 연결의 연속 트랜잭션 {#session-transactions}
 
-세션 잠금을 유지하면서 한 페이지씩 커밋하려면 `withConnection` 안에서 페이지마다 `db.transactional(connection) { … }`을 호출하세요. 각 호출은 성공하면 커밋하고 실패하면 롤백합니다. 그런 다음 연결을 자동 커밋 상태로 되돌립니다. 같은 연결에서 중첩해 호출하면 실행 중인 트랜잭션에 합류합니다.
+세션 잠금을 유지하면서 한 페이지씩 커밋하려면 `withSession` 안에서 페이지마다 `session.transactional { … }`을 호출하세요. 각 호출은 성공하면 커밋하고 실패하면 롤백합니다. 실패를 블록 안에서 처리하면 세션을 계속 사용할 수 있습니다. 중첩해 호출하면 실행 중인 트랜잭션에 합류합니다.
 
-트랜잭션을 시작하거나 커밋하는 도중 취소돼도 데이터베이스의 응답을 기다립니다. 시작을 기다리는 시간에는 제한이 없고, 커밋을 기다리는 시간에는 [`commit-timeout`](#commit-timeout)이 적용됩니다.
+커밋하는 도중 취소돼도 데이터베이스의 응답을 기다립니다. 이 시간에는 [`commit-timeout`](#commit-timeout)이 적용됩니다.
 
-다음 경우에는 연결이 아직 사용 중일 수 있으므로 그 연결을 더 사용하지 마세요. `withConnection`으로 빌린 연결은 콜백이 끝날 때 vaxcer가 폐기합니다. 직접 연 연결은 직접 폐기하세요.
+다음 경우에는 연결의 상태를 알 수 없으므로 세션을 더 사용할 수 없습니다. 이후의 호출에서는 `IllegalStateException`이 발생하고, 블록이 끝나면 vaxcer가 연결을 폐기합니다. 작업을 계속하려면 새 세션을 여세요.
 
 - `UnknownCommitOutcomeException`이 발생한 경우
-- 롤백이나 자동 커밋 복원이 5초 안에 끝나지 않은 경우. `R2dbcTimeoutException`이 원래 예외의 `suppressed` 목록에 들어갑니다. 이미 커밋했다면 `db.transactional(connection)`에서 `R2dbcTimeoutException`이 발생합니다.
+- 트랜잭션이 시작되기를 기다리는 동안 호출이 취소되거나 시간을 초과한 경우
+- 롤백이나 자동 커밋 복원이 5초 안에 끝나지 않은 경우. `R2dbcTimeoutException`이 원래 예외의 `suppressed` 목록에 들어갑니다. 이미 커밋했다면 `session.transactional`에서 `R2dbcTimeoutException`이 발생합니다.
 
 ### 다른 R2DBC 라이브러리와 연결 공유 {#external-connections}
 
-`org.vaxcer.data.r2dbc` 패키지의 확장은 트랜잭션이나 연결 풀을 다른 R2DBC 라이브러리와 함께 사용할 때만 import하세요.
+`org.vaxcer.data.r2dbc` 패키지의 확장은 트랜잭션이나 연결 풀을 다른 R2DBC 라이브러리와 함께 사용할 때만 import하세요. 그 밖의 작업에는 `db.sql`과 [세션](#connections)을 사용하세요.
 
 | 확장 | 설명 | 연결을 닫는 쪽 |
 | --- | --- | --- |

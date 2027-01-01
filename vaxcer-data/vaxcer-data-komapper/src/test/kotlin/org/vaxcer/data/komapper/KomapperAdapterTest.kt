@@ -167,7 +167,7 @@ class KomapperAdapterTest {
 
     @Test
     fun `when the caller is cancelled while it waits for a connection then it returns before the pool gives up`() = runBlocking {
-        client.withConnection {
+        client.withSession {
             // A call that waits for the pool throws R2dbcTimeoutException instead.
             assertNull(withTimeoutOrNull(100.milliseconds) { komapper.transaction { save("late") } })
         }

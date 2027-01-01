@@ -13,6 +13,7 @@ import io.r2dbc.spi.ConnectionFactoryOptions
 import io.r2dbc.spi.TransactionDefinition
 import io.r2dbc.spi.Wrapped
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -75,31 +76,42 @@ class DatabaseTest {
             { assertFailsWith<UnknownCommitOutcomeException> { transactional { } } },
             { withConnection { session -> assertFailsWith<UnknownCommitOutcomeException> { transactional(session) { } } } },
             { withConnection { session -> assertFailsWith<UnknownCommitOutcomeException> { transactional((session as Wrapped<*>).unwrap() as Connection) { } } } },
+            { withSession { session -> assertFailsWith<UnknownCommitOutcomeException> { session.transactional { } } } },
         )
-        for (call in calls) {
-            val stalled = physicalConnection {
-                every { commitTransaction() } returns Mono.never()
-                every { close() } returns Mono.never()
-            }
-            val healthy = physicalConnection()
-            // The pool calls create() once and subscribes to the result for each new connection.
-            val connections = ArrayDeque(listOf(stalled, healthy))
-            val factory = mockk<ConnectionFactory> {
-                every { create() } returns Mono.fromCallable { connections.removeFirst() }
-                every { metadata } returns ConnectionFactoryMetadata { "test" }
-            }
-            every { ConnectionFactories.find(any<ConnectionFactoryOptions>()) } returns factory
-            val pool = PoolProperties(initialSize = 0, maxSize = 1)
-            Database(DatabaseProperties("r2dbc:postgresql://db/app", pool = pool, commitTimeout = 10.milliseconds)).use { database ->
-                val client = DatabaseClient(database)
-                client.call()
-                repeat(2) {
-                    client.withConnection { assertSame(healthy, (it as Wrapped<*>).unwrap()) }
-                }
-            }
-            verify(exactly = 1) { stalled.close() }
-            verify(exactly = 0) { stalled.rollbackTransaction() }
+        for (call in calls) assertDiscarded(physicalConnection { every { commitTransaction() } returns Mono.never() }, call)
+    }
+
+    @Test
+    @Timeout(10)
+    fun `when BEGIN gets no answer in a session then the pool never reuses the physical connection`() = runBlocking {
+        assertDiscarded(physicalConnection { every { beginTransaction(any<TransactionDefinition>()) } returns Mono.never() }) {
+            withSession { session -> assertNull(withTimeoutOrNull(10) { session.transactional { "started" } }) }
         }
+    }
+
+    /** Runs [call] on a pool with one connection that stops answering. The next callers must get another connection. */
+    private suspend fun assertDiscarded(stalled: Connection, call: suspend DatabaseClient.() -> Unit) {
+        every { stalled.close() } returns Mono.never()
+        // A client that keeps the connection must fail below. Without this answer, it waits for close() instead.
+        every { stalled.rollbackTransaction() } returns Mono.empty()
+        val healthy = physicalConnection()
+        // The pool calls create() once and subscribes to the result for each new connection.
+        val connections = ArrayDeque(listOf(stalled, healthy))
+        val factory = mockk<ConnectionFactory> {
+            every { create() } returns Mono.fromCallable { connections.removeFirst() }
+            every { metadata } returns ConnectionFactoryMetadata { "test" }
+        }
+        every { ConnectionFactories.find(any<ConnectionFactoryOptions>()) } returns factory
+        val pool = PoolProperties(initialSize = 0, maxSize = 1)
+        Database(DatabaseProperties("r2dbc:postgresql://db/app", pool = pool, commitTimeout = 10.milliseconds)).use { database ->
+            val client = DatabaseClient(database)
+            client.call()
+            repeat(2) {
+                client.withConnection { assertSame(healthy, (it as Wrapped<*>).unwrap()) }
+            }
+        }
+        verify(exactly = 1) { stalled.close() }
+        verify(exactly = 0) { stalled.rollbackTransaction() }
     }
 
     private fun physicalConnection(configure: Connection.() -> Unit = {}) = mockk<Connection> {
