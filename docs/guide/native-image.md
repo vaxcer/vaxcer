@@ -101,4 +101,5 @@ KSP는 다음 타입을 앱 메타데이터에 포함합니다.
 - 클래스패스를 스캔할 수 없습니다. KSP가 생성한 Vaxel 정의가 없으면 앱 시작에 실패합니다.
 - 네이티브 이미지에서 `vaxcer.server.transport = "auto"`는 NIO를 선택합니다. epoll이나 kqueue를 직접 지정하면 실행할 때마다 네이티브 라이브러리를 임시 파일로 풀기 때문에 시작 시간이 수백 ms 늘어납니다.
 - [HTTP/3](./server#http3)를 사용하려면 `netty-codec-http3`와 배포 대상 플랫폼용 `netty-codec-native-quic` JAR을 의존성에 추가하세요. GraalVM이 이 JAR에서 JNI 메타데이터를 읽으므로 NIO를 사용할 때도 빌드 클래스패스에 있어야 합니다.
+- 응답을 [zstd](./server#zstd)로 압축하려면 `metadataRepository`에서 `zstd-jni`의 메타데이터를 가져오세요. 이 메타데이터가 없으면 이미지에 zstd 라이브러리가 들어가지 않아 서버가 gzip이나 deflate를 사용합니다.
 - Logback appender는 Console, File, RollingFile, Async를 지원합니다. 다른 appender를 쓰려면 메타데이터를 추가하세요.
