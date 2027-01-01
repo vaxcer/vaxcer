@@ -23,7 +23,7 @@ public class FlywayModule : VaxcerModule {
             val datasource = environment["vaxcer.data.datasource.url"]?.let {
                 environment.bind<DatabaseProperties>("vaxcer.data.datasource")
             }
-            val options = datasource?.connectionOptions()
+            val options = datasource?.driverOptions()
             Flyway.configure().apply {
                 dataSource(
                     settings.resolveJdbcUrl(datasource?.url, options),
@@ -37,6 +37,20 @@ public class FlywayModule : VaxcerModule {
                 }
             }.load().also { it.migrate() }
         })
+    }
+}
+
+/** Parses the datasource URL and applies the configured username and password over URL credentials. */
+internal fun DatabaseProperties.driverOptions(): ConnectionFactoryOptions {
+    val normalized = if (url.startsWith("jdbc:")) "r2dbc:" + url.removePrefix("jdbc:") else url
+    return try {
+        ConnectionFactoryOptions.parse(normalized).mutate().apply {
+            username?.let { option(ConnectionFactoryOptions.USER, it) }
+            password?.let { option(ConnectionFactoryOptions.PASSWORD, it) }
+        }.build()
+    } catch (_: IllegalArgumentException) {
+        // Parser exceptions can include URL credentials.
+        throw IllegalArgumentException("Invalid vaxcer.data.datasource.url (example: r2dbc:postgresql://localhost:5432/app)")
     }
 }
 

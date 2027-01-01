@@ -34,7 +34,9 @@ public data class DatabaseProperties(
     }
 
     /** Parses the datasource URL and applies the configured username and password over URL credentials. */
-    public fun connectionOptions(): ConnectionFactoryOptions {
+    public fun connectionOptions(): ConnectionFactoryOptions = parseUrl()
+
+    internal fun parseUrl(): ConnectionFactoryOptions {
         val normalized = if (url.startsWith("jdbc:")) "r2dbc:" + url.removePrefix("jdbc:") else url
         return try {
             ConnectionFactoryOptions.parse(normalized).mutate().apply {

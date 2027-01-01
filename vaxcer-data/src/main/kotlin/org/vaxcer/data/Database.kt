@@ -43,7 +43,7 @@ public class Database internal constructor(properties: DatabaseProperties, obser
     public val displayUrl: String
 
     init {
-        val options = properties.connectionOptions()
+        val options = properties.parseUrl()
         val driver = options.getRequiredValue(ConnectionFactoryOptions.DRIVER).toString()
         dialect = Dialect.fromDriver(driver)
         displayUrl = buildString {
