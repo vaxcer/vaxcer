@@ -47,13 +47,21 @@ internal fun handlerDeclarations(controller: KClass<*>, method: Method): List<Me
     return declarations
 }
 
-internal fun firstConstrainedBinding(declarations: List<Method>, names: List<String?>): ConstrainedBinding? =
-    declarations.firstNotNullOfOrNull { candidate ->
+/** An unsupported binding (null name) takes priority over an earlier supported one, so the caller can reject it. */
+internal fun firstConstrainedBinding(declarations: List<Method>, names: List<String?>): ConstrainedBinding? {
+    var firstSupported: ConstrainedBinding? = null
+    for (candidate in declarations) {
         val parameters = candidate.parameters
-        names.indices.firstOrNull { index ->
-            names[index] != null && (parameters[index].annotations.any { it.isConstraint() } || parameters[index].annotatedType.hasConstraint())
-        }?.let { ConstrainedBinding(candidate, it) }
+        for (index in names.indices) {
+            val parameter = parameters[index]
+            if (parameter.annotations.none { it.isConstraint() } && !parameter.annotatedType.hasConstraint()) continue
+            val binding = ConstrainedBinding(candidate, index)
+            if (names[index] == null) return binding
+            if (firstSupported == null) firstSupported = binding
+        }
     }
+    return firstSupported
+}
 
 internal const val VALID_ANNOTATION: String = "jakarta.validation.Valid"
 

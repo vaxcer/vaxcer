@@ -74,7 +74,7 @@ JSON 문법이 잘못되면 검증하기 전에 400으로 응답하므로 `error
 
 `@PathVariable`, `@RequestParam`, `@RequestHeader`, `@RequestBody`로 바인딩한 값은 핸들러를 호출하기 전에 검증합니다. 쿼리 파라미터에 제약 조건을 적용하려면 Kotlin 파라미터 이름이 쿼리 이름과 같아도 `@RequestParam`을 붙이세요.
 
-**`@FormField`, `@CookieValue`, 어노테이션이 없는 파라미터에 붙인 제약 조건은 지원하지 않습니다.** 이 값은 핸들러에서 직접 검사하세요.
+**`@FormField`, `@CookieValue`, 어노테이션이 없는 파라미터에 붙인 제약 조건은 지원하지 않습니다.** 붙이면 앱이 시작되지 않습니다. 이 값은 핸들러에서 직접 검사하세요.
 
 ```kotlin
 package com.example
