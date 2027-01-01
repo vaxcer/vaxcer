@@ -77,7 +77,7 @@ public class ServerConfig(
     public val http2: Boolean = false,
     /** Maximum number of concurrent streams that one HTTP/2 client connection can open. */
     public val http2MaxConcurrentStreams: Int = 100,
-    /** Compresses responses when set and the client accepts gzip or deflate. */
+    /** Compresses responses when set and the client accepts gzip, deflate, or zstd. Only complete responses use zstd, and it requires `zstd-jni`. */
     public val compression: CompressionConfig? = null,
     /** Maximum size of one WebSocket frame in bytes. */
     public val webSocketMaxFrameSize: Int = 64 * 1024,

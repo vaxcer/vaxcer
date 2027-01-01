@@ -5,6 +5,7 @@ jline = "4.7.1"
 kotlin = "2.5.0"
 coroutines = "1.11.0"
 netty = "4.2.22.Final"
+zstd-jni = "1.5.7-17"
 slf4j = "2.0.20"
 logback = "1.6.10"
 junit = "6.1.3"
@@ -106,6 +107,7 @@ netty-classes-kqueue = { module = "io.netty:netty-transport-classes-kqueue" }
 netty-classes-io-uring = { module = "io.netty:netty-transport-classes-io_uring" }
 netty-native-kqueue = { module = "io.netty:netty-transport-native-kqueue" }
 netty-native-epoll = { module = "io.netty:netty-transport-native-epoll" }
+zstd-jni = { module = "com.github.luben:zstd-jni", version.ref = "zstd-jni" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 ktor-bom = { module = "io.ktor:ktor-bom", version.ref = "ktor" }

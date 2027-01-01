@@ -110,7 +110,7 @@ HTTP/1.1, HTTP/2, HTTP/3가 한도를 공유합니다. 위 설정에서는 요�
 
 ## 응답 압축
 
-응답을 gzip이나 deflate로 압축하려면 다음과 같이 설정하세요.
+응답을 gzip이나 deflate로 압축하려면 다음과 같이 설정하세요. [zstd도 추가](#zstd)할 수 있습니다.
 
 ```toml
 [vaxcer.server.compression]
@@ -118,7 +118,7 @@ enabled = true
 min-response-size = "1KB"
 ```
 
-서버는 클라이언트가 `Accept-Encoding`에 gzip이나 deflate를 보낸 요청의 응답만 압축합니다. 기본 압축 대상은 HTML, CSS, CSV, JavaScript, JSON, NDJSON, XML, YAML, SVG, 일반 텍스트입니다. 목록을 바꾸려면 `mime-types`를 지정하세요. `text/plain`처럼 정확한 타입이나 `text/*`처럼 타입 전체를 쓸 수 있습니다.
+서버는 `Accept-Encoding`에 지원하는 인코딩이 있는 요청의 응답만 압축합니다. 기본 압축 대상은 HTML, CSS, CSV, JavaScript, JSON, NDJSON, XML, YAML, SVG, 일반 텍스트입니다. 목록을 바꾸려면 `mime-types`를 지정하세요. `text/plain`처럼 정확한 타입이나 `text/*`처럼 타입 전체를 쓸 수 있습니다.
 
 기본 목록에는 `text/event-stream`이 없습니다. SSE 응답을 압축하면 이벤트 전달이 늦어질 수 있기 때문입니다. `mime-types`에 `text/*`나 `text/event-stream`을 넣으면 SSE 응답도 압축합니다.
 
@@ -136,6 +136,29 @@ min-response-size = "1KB"
 - `multipart/byteranges` 형식의 206 응답
 
 핸들러가 `Accept-Encoding`에 따라 `Content-Encoding`을 직접 설정하면 `Vary: Accept-Encoding`도 직접 추가하세요.
+
+### zstd
+
+zstd는 gzip보다 CPU 시간을 적게 쓰고 압축한 크기는 비슷합니다. 사용하려면 압축을 켜고 Gradle에 `zstd-jni`를 추가하세요.
+
+```kotlin
+dependencies {
+    runtimeOnly("com.github.luben:zstd-jni:1.5.7-17")
+}
+```
+
+`vaxcer-data-kafka`를 쓰는 앱에는 `kafka-clients`를 통해 이 라이브러리가 이미 들어 있으므로 추가하지 않아도 zstd를 사용합니다.
+
+서버는 `Accept-Encoding`의 `q` 값에 따라 zstd, gzip, deflate 중 하나를 고릅니다. 값이 같으면 zstd를 고릅니다. 스트리밍 응답은 gzip이나 deflate로만 압축합니다. 작은 조각을 보낼 때마다 플러시하면 zstd로 압축한 결과가 gzip보다 커지기 때문입니다.
+
+서버가 네이티브 라이브러리를 로드하지 못하면 gzip이나 deflate를 사용합니다. JDK 25에서 이 라이브러리를 로드할 때 네이티브 접근 경고가 표시될 수 있습니다. 네이티브 접근을 허용하는 방법은 [Netty 전송 방식 선택](#transport)을 참고하세요.
+
+서버가 zstd를 쓰는지 확인하려면 본문이 `min-response-size` 이상인 경로를 요청하세요.
+
+```console
+$ curl -sS -o /dev/null -D - -H "Accept-Encoding: zstd" http://localhost:8080/orders | grep -i content-encoding
+content-encoding: zstd
+```
 
 ## 액세스 로그
 

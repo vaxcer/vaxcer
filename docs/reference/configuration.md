@@ -66,7 +66,7 @@ vaxcer가 읽는 설정 키의 기본값과 허용값을 찾을 수 있습니다
 | `vaxcer.server.http2.max-concurrent-streams` | `100` | HTTP/2 연결 하나에서 클라이언트가 동시에 열 수 있는 스트림 수 |
 | `vaxcer.server.http3.enabled` | `false` | HTTPS와 같은 포트 번호로 [HTTP/3](../guide/server#http3) 사용. UDP, TLS 1.3, Netty HTTP/3 코덱 필요 |
 | `vaxcer.server.http3.max-concurrent-streams` | `100` | QUIC 연결 하나에서 동시에 열 수 있는 요청 스트림 수. 양의 정수 |
-| `vaxcer.server.compression.enabled` | `false` | gzip, deflate 응답 압축 사용 여부 |
+| `vaxcer.server.compression.enabled` | `false` | gzip, deflate 응답 압축 사용 여부. 스트리밍이 아닌 응답에는 [zstd](../guide/server#zstd)도 사용 가능 |
 | `vaxcer.server.compression.min-response-size` | `1KB` | 압축할 최소 응답 크기. 스트리밍 응답에는 적용하지 않음 |
 | `vaxcer.server.compression.mime-types` | [아래 목록](#server-defaults) | 압축할 미디어 타입. `text/*`처럼 타입 전체도 지정 가능. `text/event-stream`은 기본 목록에 없음 |
 | `vaxcer.server.forwarded-headers.enabled` | `false` | 신뢰하는 프록시의 `X-Forwarded-*` 헤더로 클라이언트 주소, 스킴, 호스트 결정 |
