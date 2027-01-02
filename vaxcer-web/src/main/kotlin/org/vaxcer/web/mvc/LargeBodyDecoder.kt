@@ -11,7 +11,6 @@ import kotlinx.coroutines.withContext
  * At most [permits] bodies wait or run on [dispatcher]. When no permit is free, the caller decodes the body itself.
  */
 internal class LargeBodyDecoder(private val dispatcher: CoroutineDispatcher, permits: Int) {
-    // TODO: Measure again when JSON decoding is faster (#199). Raise THRESHOLD, or remove this class if it no longer helps.
     private val slots = Semaphore(permits)
 
     /** Inline, so a body that stays on the caller's thread needs no lambda. Call it in tail position to also avoid a continuation. */
