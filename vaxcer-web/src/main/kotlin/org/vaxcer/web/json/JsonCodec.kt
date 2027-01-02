@@ -86,23 +86,39 @@ public class KotlinxJsonCodec(json: Json = defaultJson()) : JsonCodec {
         } overwriteWith serializersModule
     }
     private val stringKeys = !json.configuration.allowStructuredMapKeys && applicationJson.serializersModule.getContextual(Any::class) == null
-    private val serializers = ConcurrentHashMap<KType, KSerializer<Any?>>()
+    private val isOnePass = OnePassJsonDecoder.supports(json.configuration)
+    private val serializers = ConcurrentHashMap<KType, TypeSerializer>()
     private val projectedWriters = ConcurrentHashMap<KType, KSerializer<Any?>>()
 
-    private fun serializer(type: KType): KSerializer<Any?> = serializers.computeIfAbsent(type) {
+    private fun serializer(type: KType): TypeSerializer = serializers.computeIfAbsent(type) {
         val resolved = it.resolveArguments(forWrite = false, stringKeys)
             ?: throw SerializationException("Cannot resolve $it. Specify concrete type arguments.")
-        json.serializersModule.serializer(resolved)
+        TypeSerializer(json.serializersModule.serializer(resolved))
     }
 
     override fun read(bytes: ByteArray, type: Type): Any? = decode(bytes, json.serializersModule.serializer(type).nullable)
 
-    override fun read(bytes: ByteArray, type: KType): Any? = decode(bytes, serializer(type))
+    override fun read(bytes: ByteArray, type: KType): Any? {
+        val target = serializer(type)
+        if (!isOnePass || target.misses >= MAX_MISSES) return decode(bytes, target.serializer)
+        val input = JsonInput(bytes)
+        try {
+            val value = OnePassJsonDecoder(json, input).decodeSerializableValue(target.serializer)
+            if (input.isComplete()) {
+                if (target.misses > 0) target.misses = 0
+                return value
+            }
+        } catch (_: Throwable) {
+            // decode() decides the result. It reports invalid JSON before an error from a serializer or DTO.
+        }
+        // decode() throws for an invalid body, so only a valid body counts as a miss.
+        return decode(bytes, target.serializer).also { target.misses++ }
+    }
 
     override fun write(value: Any?): ByteArray = json.encodeToString(JsonValueSerializer.nullable, value).encodeToByteArray()
 
     override fun write(value: Any?, type: KType): ByteArray {
-        val serializer = if (type.isConcrete()) serializer(type) else projectedWriters.computeIfAbsent(type) {
+        val serializer = if (type.isConcrete()) serializer(type).serializer else projectedWriters.computeIfAbsent(type) {
             it.resolveArguments(forWrite = true, stringKeys)?.let { resolved -> json.serializersModule.serializerOrNull(resolved) }
                 ?: JsonValueSerializer.nullable
         }
@@ -146,4 +162,14 @@ public class KotlinxJsonCodec(json: Json = defaultJson()) : JsonCodec {
 
     // Map keys are supplied by the caller and can contain private values.
     private fun String.fieldPath(): String? = removePrefix("$").removePrefix(".").takeUnless { "['" in it }
+
+    private class TypeSerializer(val serializer: KSerializer<Any?>) {
+        /** Valid bodies in a row that [OnePassJsonDecoder] could not decode. Lost updates do no harm. */
+        var misses = 0
+    }
+
+    private companion object {
+        /** Stops the attempts for a type that always needs [decode], but not for a type that sometimes needs it. */
+        const val MAX_MISSES = 32
+    }
 }
