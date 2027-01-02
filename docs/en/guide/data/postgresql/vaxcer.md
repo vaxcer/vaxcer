@@ -90,18 +90,18 @@ To detect duplicates by a unique key other than the primary key, pass its proper
 
 ## Use one PostgreSQL session across transactions {#session}
 
-Borrow one connection with `withConnection` and pass it to `sql` and `transactional`. This example checks that PostgreSQL returns the same backend PID inside and outside two transactions.
+Open a session with `withSession`, and use the `sql` and `transactional` functions of that session. This example checks that PostgreSQL returns the same backend PID inside and outside two transactions.
 
 ```kotlin
-db.withConnection { session ->
-    val pid = db.sql(session, "SELECT pg_backend_pid()").mapTo<Int>().one()
+db.withSession { session ->
+    val pid = session.sql("SELECT pg_backend_pid()").mapTo<Int>().one()
     repeat(2) {
-        db.transactional(session) {
+        session.transactional {
             check(db.sql("SELECT pg_backend_pid()").mapTo<Int>().one() == pid)
         }
-        check(db.sql(session, "SELECT pg_backend_pid()").mapTo<Int>().one() == pid)
+        check(session.sql("SELECT pg_backend_pid()").mapTo<Int>().one() == pid)
     }
 }
 ```
 
-For how to handle the connection after a cancellation or timeout, see [Successive transactions on one connection](/en/reference/data-access#session-transactions).
+To see whether you can keep using the session after a cancellation or timeout, read [Successive transactions on one connection](/en/reference/data-access#session-transactions).

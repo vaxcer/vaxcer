@@ -11,6 +11,7 @@ import org.vaxcer.data.Database
 import org.vaxcer.data.DatabaseClient
 import org.vaxcer.data.DatabaseProperties
 import org.vaxcer.data.PoolProperties
+import org.vaxcer.data.r2dbc.r2dbcConnectionFactory
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -147,7 +148,7 @@ class KomapperAdapterTest {
         expected: String,
     ) = runBlocking {
         lateinit var caller: Job
-        val pool = ObservedPool(database.connectionFactory) { if (it == step) caller.cancel() }
+        val pool = ObservedPool(database.r2dbcConnectionFactory) { if (it == step) caller.cancel() }
         val observed = KomapperAdapter(client, DefaultR2dbcDatabaseConfig(pool, R2dbcDialects.get(client.dialect.driver)))
         caller = launch(start = CoroutineStart.LAZY) {
             observed.transaction {
@@ -166,7 +167,7 @@ class KomapperAdapterTest {
 
     @Test
     fun `when the caller is cancelled while it waits for a connection then it returns before the pool gives up`() = runBlocking {
-        client.withConnection {
+        client.withSession {
             // A call that waits for the pool throws R2dbcTimeoutException instead.
             assertNull(withTimeoutOrNull(100.milliseconds) { komapper.transaction { save("late") } })
         }

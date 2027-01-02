@@ -215,7 +215,7 @@ class WelcomeListener(private val mail: MailService) {
 
 이벤트는 저장하지 않으므로 최대 한 번 전달합니다. 프로세스가 종료돼도 전달해야 하면 업무 데이터와 함께 이벤트를 저장하는 [Kafka 아웃박스](./kafka-outbox)를 사용하세요.
 
-`db.transactional`, `ExposedAdapter.transaction`, `KomapperAdapter.transaction`, MongoDB의 `transactional`은 이벤트를 기록합니다. 각 트랜잭션의 동작은 [커밋 후 이벤트 리스너](/reference/data-access#after-commit-listeners), [어댑터 트랜잭션의 커밋 후 리스너](/reference/data-access#orm-after-commit), [MongoDB 트랜잭션](./data/mongodb)을 참고하세요. `db.withTransactionConnection`처럼 이미 시작한 트랜잭션을 연결하기만 하는 API는 스스로 이벤트를 기록하지 않습니다.
+`db.transactional`, `ExposedAdapter.transaction`, `KomapperAdapter.transaction`, MongoDB의 `transactional`은 이벤트를 기록합니다. 각 트랜잭션의 동작은 [커밋 후 이벤트 리스너](/reference/data-access#after-commit-listeners), [어댑터 트랜잭션의 커밋 후 리스너](/reference/data-access#orm-after-commit), [MongoDB 트랜잭션](./data/mongodb)을 참고하세요. `db.withR2dbcTransaction`처럼 이미 시작한 트랜잭션을 연결하기만 하는 API는 스스로 이벤트를 기록하지 않습니다.
 
 트랜잭션을 직접 관리한다면 코루틴 컨텍스트에 `PendingEvents`를 넣어야 `AFTER_COMMIT` 리스너가 기록됩니다. 다음 순서를 따르세요.
 

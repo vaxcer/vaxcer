@@ -2,6 +2,7 @@ package org.vaxcer.data
 
 import io.mockk.every
 import io.mockk.mockk
+import org.vaxcer.data.r2dbc.withR2dbcTransaction
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
@@ -197,7 +198,7 @@ class TableMappingTest {
         assertEquals(emptyList(), tickets.innerJoin(tickets, Ticket::id, Ticket::id) { limit(0) }.toList())
         assertEquals(emptyList(), tickets.leftJoin(tickets, Ticket::id, Ticket::id) { limit(0) }.toList())
         assertFailsWith<IllegalStateException> { tickets.find { forUpdate(); limit(0) }.toList() }
-        db.withTransactionConnection(mockk()) {
+        db.withR2dbcTransaction(mockk()) {
             assertEquals(emptyList(), tickets.find { forUpdate(); limit(0) }.toList())
         }
     }
