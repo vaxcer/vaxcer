@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.toList
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty1
 
@@ -37,14 +36,14 @@ public open class MappedTable<T : Any> @PublishedApi internal constructor(
     public suspend fun slice(request: PageRequest, configure: TableSelect<T>.() -> Unit = {}): Slice<T> {
         val selection = TableSelect(mapping, client.database).apply(configure)
         selection.pageLimit(request.size + 1, request.offset)
-        return rows(selection).toList().toSlice(request)
+        return list(selection).toSlice(request)
     }
 
     /** Reads one page and counts all matching rows in a separate query. Omit `limit` in [configure]. */
     public suspend fun page(request: PageRequest, configure: TableSelect<T>.() -> Unit = {}): Page<T> {
         val selection = TableSelect(mapping, client.database).apply(configure)
         selection.pageLimit(request.size, request.offset)
-        val content = rows(selection).toList()
+        val content = list(selection)
         return Page(content, request.page, request.size, countRows(selection))
     }
 
@@ -55,15 +54,29 @@ public open class MappedTable<T : Any> @PublishedApi internal constructor(
     }
 
     private fun rows(selection: TableSelect<T>): Flow<T> {
-        val query = client.sql(selection.sql())
-        selection.bind(query::bindColumn)
-        // SQL Server rejects a page of zero rows. No database needs a query to return one.
-        val rows = if (selection.empty) emptyFlow() else query.map(rowMapper).flow()
+        val rows = query(selection)?.flow() ?: emptyFlow()
         if (!selection.locked) return rows
         return flow {
-            check(client.isInTransaction()) { "Collect a locking query inside a transaction" }
+            checkLock(selection)
             emitAll(rows)
         }
+    }
+
+    private suspend fun list(selection: TableSelect<T>): List<T> {
+        val query = query(selection)
+        checkLock(selection)
+        return query?.list().orEmpty()
+    }
+
+    /** Returns null for a page of zero rows. SQL Server rejects such a page, and no database needs a query to return one. */
+    private fun query(selection: TableSelect<T>): MappedQuery<T>? {
+        val query = client.sql(selection.sql())
+        selection.bind(query::bindColumn)
+        return if (selection.empty) null else query.map(rowMapper)
+    }
+
+    private suspend fun checkLock(selection: TableSelect<T>) {
+        check(!selection.locked || client.isInTransaction()) { "Collect a locking query inside a transaction" }
     }
 
     /** Inserts one row and returns the affected row count. Omitted columns use database defaults. */

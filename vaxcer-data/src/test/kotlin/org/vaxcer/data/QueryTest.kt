@@ -8,6 +8,7 @@ import io.mockk.verifySequence
 import io.r2dbc.spi.Connection
 import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.Result
+import io.r2dbc.spi.RowMetadata
 import io.r2dbc.spi.Statement
 import io.r2dbc.spi.ValidationDepth
 import org.vaxcer.data.r2dbc.withR2dbcTransaction
@@ -22,7 +23,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.reactive.asPublisher
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
+import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
+import java.util.function.BiFunction
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -77,6 +80,23 @@ class QueryTest {
         val extra = assertFailsWith<IllegalArgumentException> { RepositoryQuery(db, "SELECT 'unbound'", owner, "unused") }
         assertContains(extra.message.orEmpty(), owner)
         assertContains(extra.message.orEmpty(), ":unused")
+    }
+
+    @Test
+    fun `list and oneOrNull request their rows once, so no later request can get lost in the driver`() = runBlocking {
+        val requests = mutableListOf<Long>()
+        val result = mockk<Result> {
+            every { map(any<BiFunction<io.r2dbc.spi.Row, RowMetadata, Any>>()) } returns Flux.range(1, 200).cast(Any::class.java).doOnRequest(requests::add)
+        }
+        val connection = mockk<Connection> { every { createStatement("SELECT 1") } returns mockk { every { execute() } returns Mono.just(result) } }
+        val db = DatabaseClient(mockk<Database> { every { dialect } returns Dialect.POSTGRESQL })
+
+        db.withR2dbcTransaction(connection) {
+            assertEquals((1..200).toList(), db.sql("SELECT 1").mapTo<Int>().list())
+            assertFailsWith<IllegalStateException> { db.sql("SELECT 1").mapTo<Int>().oneOrNull() }
+        }
+
+        assertEquals(listOf(Long.MAX_VALUE, 2L), requests)
     }
 
     @Test

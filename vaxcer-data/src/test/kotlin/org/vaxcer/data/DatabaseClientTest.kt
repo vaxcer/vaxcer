@@ -609,6 +609,15 @@ class DatabaseClientTest {
         }
 
         @Test
+        fun `it keeps the connection out of the pool when a second row ends the read`() = runBlocking {
+            stubRows(Flux.concat(Flux.just(1L, 2L), Mono.never()))
+
+            assertFailsWith<IllegalStateException> { client.sql("SELECT 1").mapTo<Long>().one() }
+
+            verify(exactly = 0) { connection.close() }
+        }
+
+        @Test
         fun `it keeps the connection out of the pool when a row cannot be mapped`() = runBlocking {
             stubRows(Flux.error(IllegalStateException("Cannot map")))
 

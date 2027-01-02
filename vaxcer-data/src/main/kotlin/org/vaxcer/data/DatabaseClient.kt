@@ -5,6 +5,7 @@ import io.r2dbc.spi.IsolationLevel
 import io.r2dbc.spi.Option
 import io.r2dbc.spi.R2dbcException
 import io.r2dbc.spi.R2dbcTimeoutException
+import io.r2dbc.spi.Result
 import io.r2dbc.spi.RowMetadata
 import io.r2dbc.spi.Statement
 import io.r2dbc.spi.TransactionDefinition
@@ -16,22 +17,20 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.fold
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.take
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.reactive.asFlow
 import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.reactivestreams.Publisher
 import org.slf4j.LoggerFactory
+import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -509,21 +508,40 @@ public class Query @JvmOverloads internal constructor(
 
     public suspend inline fun <reified K : Any> executeReturningKey(column: String = "id"): K = executeReturningKey(column, K::class)
 
-    internal fun <T : Any> rows(mapper: RowMapper<T>, batchSize: Int = Channel.BUFFERED): Flow<T> = flow {
+    internal fun <T : Any> rows(mapper: RowMapper<T>): Flow<T> = flow {
         withConnection { connection ->
             val inTransaction = client.isInTransaction()
             statement(connection).execute().asFlow().collect { result ->
-                // Drivers pass the same metadata for every row of a result. Resolve the column names once.
-                var described: RowMetadata? = null
-                lateinit var columns: RowColumns
-                result.map { row, metadata ->
-                    if (metadata !== described) {
-                        columns = RowColumns(metadata)
-                        described = metadata
-                    }
-                    beforeLastRow(connection, inTransaction) { mapper.map(Row(row, columns)) }
-                }.asFlow().buffer(batchSize).collect { beforeLastRow(connection, inTransaction) { emit(it) } }
+                result.mapRows(mapper, connection, inTransaction).asFlow().collect { beforeLastRow(connection, inTransaction) { emit(it) } }
             }
+        }
+    }
+
+    /**
+     * Collects up to [limit] rows on the driver thread, so the caller resumes only once.
+     * Requests them before the query starts. r2dbc-postgresql 1.1.3 and 1.1.4 can lose a later request from another thread, and the query then never ends.
+     */
+    internal suspend fun <T : Any> list(mapper: RowMapper<T>, limit: Long = Long.MAX_VALUE): List<T> = withConnection { connection ->
+        val inTransaction = client.isInTransaction()
+        val rows = Flux.from(statement(connection).execute())
+            .concatMap { it.mapRows(mapper, connection, inTransaction) }
+            .take(limit)
+            .collectList()
+            .awaitSingle()
+        if (rows.size >= limit) markUnfinished(connection, inTransaction)
+        rows
+    }
+
+    private fun <T : Any> Result.mapRows(mapper: RowMapper<T>, connection: Connection, inTransaction: Boolean): Publisher<T> {
+        // Drivers pass the same metadata for every row of a result. Resolve the column names once.
+        var described: RowMetadata? = null
+        lateinit var columns: RowColumns
+        return map { row, metadata ->
+            if (metadata !== described) {
+                columns = RowColumns(metadata)
+                described = metadata
+            }
+            beforeLastRow(connection, inTransaction) { mapper.map(Row(row, columns)) }
         }
     }
 
@@ -587,10 +605,10 @@ public class MappedQuery<T : Any> internal constructor(
     /** Streams the rows and holds the connection until collection ends. */
     public fun flow(): Flow<T> = query.rows(mapper)
 
-    public suspend fun list(): List<T> = flow().toList()
+    public suspend fun list(): List<T> = query.list(mapper)
 
     public suspend fun oneOrNull(): T? {
-        val rows = query.rows(mapper, batchSize = 2).take(2).toList()
+        val rows = query.list(mapper, limit = 2)
         check(rows.size <= 1) { "Expected at most one row but found multiple rows: $query" }
         return rows.firstOrNull()
     }
