@@ -110,7 +110,7 @@ For per-client limits, use [rate limiting](./rate-limiting).
 
 ## Response compression
 
-Use these settings to compress responses with gzip or deflate.
+Use these settings to compress responses with gzip or deflate. You can also [add zstd](#zstd).
 
 ```toml
 [vaxcer.server.compression]
@@ -118,7 +118,7 @@ enabled = true
 min-response-size = "1KB"
 ```
 
-The server compresses a response only when the client sends gzip or deflate in `Accept-Encoding`. By default, it compresses HTML, CSS, CSV, JavaScript, JSON, NDJSON, XML, YAML, SVG, and plain text. To change the list, set `mime-types`. An entry can name an exact type, such as `text/plain`, or a whole type, such as `text/*`.
+The server compresses a response only when `Accept-Encoding` lists an encoding that the server supports. By default, it compresses HTML, CSS, CSV, JavaScript, JSON, NDJSON, XML, YAML, SVG, and plain text. To change the list, set `mime-types`. An entry can name an exact type, such as `text/plain`, or a whole type, such as `text/*`.
 
 The default list omits `text/event-stream` because compression can delay SSE events. If you add `text/*` or `text/event-stream` to `mime-types`, the server compresses SSE responses too.
 
@@ -136,6 +136,29 @@ For eligible media types, the server adds `Vary: Accept-Encoding` so shared cach
 - 206 responses with `multipart/byteranges`
 
 If your handler sets `Content-Encoding` based on `Accept-Encoding`, add `Vary: Accept-Encoding` in the handler as well.
+
+### zstd
+
+zstd takes less CPU time than gzip, and its output has a similar size. To use it, turn on compression and add `zstd-jni` to your Gradle dependencies.
+
+```kotlin
+dependencies {
+    runtimeOnly("com.github.luben:zstd-jni:1.5.7-17")
+}
+```
+
+Apps that use `vaxcer-data-kafka` already have this library through `kafka-clients`, so they use zstd without this step.
+
+The server uses the `q` values in `Accept-Encoding` to choose zstd, gzip, or deflate. If the values are equal, it chooses zstd. Streaming responses use only gzip or deflate, because zstd output is larger than gzip output when the server flushes many small chunks.
+
+If the server cannot load the native library, it uses gzip or deflate. On JDK 25, loading the library can produce a native access warning. To allow native access, see [Select a Netty transport](#transport).
+
+To check that the server uses zstd, request a response of at least `min-response-size`.
+
+```console
+$ curl -sS -o /dev/null -D - -H "Accept-Encoding: zstd" http://localhost:8080/orders | grep -i content-encoding
+content-encoding: zstd
+```
 
 ## Access log
 

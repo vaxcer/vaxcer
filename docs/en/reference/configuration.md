@@ -66,7 +66,7 @@ Under `vaxcer.env`, write a configuration key and the environment variable that 
 | `vaxcer.server.http2.max-concurrent-streams` | `100` | Streams that a client can open at the same time on one HTTP/2 connection |
 | `vaxcer.server.http3.enabled` | `false` | Serve [HTTP/3](../guide/server#http3) over UDP on the HTTPS port number. Requires TLS 1.3 and the Netty HTTP/3 codec |
 | `vaxcer.server.http3.max-concurrent-streams` | `100` | Concurrent request streams per QUIC connection. Positive integer |
-| `vaxcer.server.compression.enabled` | `false` | Enable gzip and deflate response compression |
+| `vaxcer.server.compression.enabled` | `false` | Enable gzip and deflate response compression. Complete responses can also use [zstd](../guide/server#zstd) |
 | `vaxcer.server.compression.min-response-size` | `1KB` | Smallest response to compress. Does not apply to streaming responses |
 | `vaxcer.server.compression.mime-types` | [List below](#server-defaults) | Media types to compress. Accepts whole types such as `text/*`. `text/event-stream` is not in the default list |
 | `vaxcer.server.forwarded-headers.enabled` | `false` | Use `X-Forwarded-*` headers from trusted proxies for the client address, scheme, and host |

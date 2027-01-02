@@ -50,6 +50,9 @@ dependencies {
     runtimeOnly(variantOf(libs.netty.native.kqueue) { classifier("osx-aarch_64") })
     runtimeOnly(variantOf(libs.netty.native.kqueue) { classifier("osx-x86_64") })
 
+    // Only applications that send zstd responses need the platform-specific zstd libraries.
+    compileOnly(libs.zstd.jni)
+
     compileOnly(libs.jakarta.validation.api)
     // Only applications that use the default SMTP sender need a Jakarta Mail provider.
     compileOnly(libs.jakarta.mail.api)
@@ -59,6 +62,7 @@ dependencies {
     testImplementation(libs.netty.codec.http3) {
         exclude(group = "io.netty", module = "netty-codec-native-quic")
     }
+    testImplementation(libs.zstd.jni)
     testRuntimeOnly(libs.angus.mail)
     // Exercise validator bootstrap with the EL API present and no implementation.
     testRuntimeOnly(libs.jakarta.el.api)
