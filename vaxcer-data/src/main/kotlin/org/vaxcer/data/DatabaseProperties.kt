@@ -34,6 +34,7 @@ public data class DatabaseProperties(
     }
 
     /** Parses the datasource URL and applies the configured username and password over URL credentials. */
+    // TODO: Remove in 1.8.0 or later (#251).
     @Deprecated(
         message = "connectionOptions has no replacement. It is scheduled for removal in vaxcer 1.8.0 or later.",
         level = DeprecationLevel.WARNING,

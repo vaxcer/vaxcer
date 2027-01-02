@@ -29,6 +29,7 @@ public class Database internal constructor(properties: DatabaseProperties, obser
 
     public val dialect: Dialect
 
+    // TODO: Remove in 1.8.0 or later (#251).
     @Deprecated(
         message = "Use r2dbcConnectionFactory from org.vaxcer.data.r2dbc instead. connectionFactory is scheduled for removal in vaxcer 1.8.0 or later.",
         replaceWith = ReplaceWith("r2dbcConnectionFactory", "org.vaxcer.data.r2dbc.r2dbcConnectionFactory"),

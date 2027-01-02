@@ -51,6 +51,7 @@ private suspend fun Throwable.isInterruption(): Boolean = this is CancellationEx
 private suspend fun Throwable.leavesCommandRunning(): Boolean = this !is R2dbcException || isInterruption()
 
 /** Who uses the connection next after a transaction ends. */
+// TODO: Remove CALLER and its branches in 1.8.0 or later, together with transactional(connection, ...) (#251).
 internal enum class ConnectionOwner { POOL, SESSION, CALLER }
 
 internal fun TransactionIsolation.toR2dbc(): IsolationLevel = when (this) {
@@ -78,6 +79,7 @@ public class DatabaseClient(public val database: Database) {
     public fun sql(sql: String): Query = Query(this, sql)
 
     /** Runs SQL on a connection borrowed from this database. Consume results before releasing the connection. */
+    // TODO: Remove in 1.8.0 or later (#251).
     @Deprecated(
         message = "Use sql on the session from withSession instead. sql with an R2DBC Connection is scheduled for removal in vaxcer 1.8.0 or later.",
         replaceWith = ReplaceWith("connection.sql(sql)"),
@@ -112,6 +114,7 @@ public class DatabaseClient(public val database: Database) {
     public suspend fun isInTransaction(): Boolean = currentBinding() != null
 
     /** Returns the connection bound to this database in the current coroutine, if any. */
+    // TODO: Remove in 1.8.0 or later (#251).
     @Deprecated(
         message = "Use currentR2dbcConnection from org.vaxcer.data.r2dbc instead, or isInTransaction to check for a transaction. currentTransactionConnection is scheduled for removal in vaxcer 1.8.0 or later.",
         replaceWith = ReplaceWith("currentR2dbcConnection()", "org.vaxcer.data.r2dbc.currentR2dbcConnection"),
@@ -127,6 +130,7 @@ public class DatabaseClient(public val database: Database) {
      * Binds an already active transaction. Its owner must commit, roll back, and release [connection].
      * Calls that join the transaction record `AFTER_COMMIT` events into the [PendingEvents] of the context that binds it.
      */
+    // TODO: Remove in 1.8.0 or later (#251).
     @Deprecated(
         message = "Use withR2dbcTransaction from org.vaxcer.data.r2dbc instead. withTransactionConnection is scheduled for removal in vaxcer 1.8.0 or later.",
         replaceWith = ReplaceWith("withR2dbcTransaction(connection, block)", "org.vaxcer.data.r2dbc.withR2dbcTransaction"),
@@ -172,6 +176,7 @@ public class DatabaseClient(public val database: Database) {
     ): T = transaction(isolation.toR2dbc(), readOnly, block)
 
     /** Runs all queries in [block] in one transaction with an R2DBC [isolation] level. */
+    // TODO: Remove in 1.8.0 or later (#251).
     @Deprecated(
         message = "Use TransactionIsolation instead. transactional with an R2DBC IsolationLevel is scheduled for removal in vaxcer 1.8.0 or later.",
         level = DeprecationLevel.WARNING,
@@ -201,6 +206,7 @@ public class DatabaseClient(public val database: Database) {
      * is suppressed on the original failure. If the transaction already committed, this method throws it.
      * If the connection comes from [withConnection], stop using it. The client discards it when that block returns.
      */
+    // TODO: Remove in 1.8.0 or later (#251).
     @Deprecated(
         message = "Use transactional on the session from withSession instead. transactional with an R2DBC Connection is scheduled for removal in vaxcer 1.8.0 or later.",
         replaceWith = ReplaceWith("connection.transactional(isolation, readOnly, block)"),
@@ -342,6 +348,7 @@ public class DatabaseClient(public val database: Database) {
      * After a cancellation or an incomplete flow collection, the connection returns to the pool in the background once the database answers.
      * The client cannot see a cancelled driver statement if [block] handles the cancellation. Let the exception leave [block].
      */
+    // TODO: Remove in 1.8.0 or later (#251).
     @Deprecated(
         message = "Use withSession instead. withConnection is scheduled for removal in vaxcer 1.8.0 or later.",
         replaceWith = ReplaceWith("withSession(block)"),
