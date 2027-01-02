@@ -10,6 +10,7 @@ import io.r2dbc.spi.ConnectionFactory
 import io.r2dbc.spi.Result
 import io.r2dbc.spi.Statement
 import io.r2dbc.spi.ValidationDepth
+import org.vaxcer.data.r2dbc.withR2dbcTransaction
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -44,13 +45,13 @@ class QueryTest {
         val factory = mockk<ConnectionFactory> { every { create() } returns flowOf(pooled).asPublisher() }
         val db = DatabaseClient(mockk<Database> {
             every { dialect } returns Dialect.POSTGRESQL
-            every { connectionFactory } returns factory
+            every { connections } returns factory
         })
         val query = RepositoryQuery(db, "SELECT :id", "Orders.ids", "id")
         val ids = query.newQuery().bind("id", 42L).mapTo<Long>().flow()
         verify { factory wasNot Called }
 
-        db.withTransactionConnection(transaction) { assertEquals(emptyList(), ids.toList()) }
+        db.withR2dbcTransaction(transaction) { assertEquals(emptyList(), ids.toList()) }
         assertEquals(emptyList(), ids.toList())
         verifySequence {
             transaction.createStatement("SELECT $1")
@@ -95,7 +96,7 @@ class QueryTest {
         val factory = mockk<ConnectionFactory> { every { create() } returns flowOf(connection).asPublisher() }
         val db = DatabaseClient(mockk<Database> {
             every { dialect } returns Dialect.POSTGRESQL
-            every { connectionFactory } returns factory
+            every { connections } returns factory
             every { cleanupTimeout } returns 5.seconds
         })
         val ids = RepositoryQuery(db, "SELECT 1", "Orders.ids").newQuery().mapTo<Long>().flow()
@@ -106,6 +107,7 @@ class QueryTest {
     }
 
     @Test
+    @Suppress("DEPRECATION") // Covers the R2DBC functions until their removal.
     fun `when a session is supplied then reads and writes use it without changing its lifecycle`() = runBlocking {
         val db = DatabaseClient(mockk<Database> { every { dialect } returns Dialect.POSTGRESQL })
         val statement = mockk<Statement> {
@@ -125,7 +127,7 @@ class QueryTest {
         }
 
         val other = mockk<Connection>()
-        db.withTransactionConnection(other) {
+        db.withR2dbcTransaction(other) {
             assertFailsWith<IllegalStateException> { query.mapTo<Long>().list() }
         }
         verify { other wasNot Called }
@@ -142,7 +144,7 @@ class QueryTest {
         }
         val connection = mockk<Connection> { every { createStatement(sql) } returns statement }
 
-        client.withTransactionConnection(connection) {
+        client.withR2dbcTransaction(connection) {
             client.sql(sql)
                 .bindNullable<Dialect>(5, null)
                 .bindNullable<Int>(4, null)

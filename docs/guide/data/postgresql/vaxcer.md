@@ -90,18 +90,18 @@ suspend fun save(db: DatabaseClient, account: Long, channel: Long, settings: Sql
 
 ## 여러 트랜잭션에서 같은 PostgreSQL 세션 사용하기 {#session}
 
-`withConnection`으로 연결을 한 번 빌려 `sql`과 `transactional`에 전달하세요. 다음 예제는 두 트랜잭션의 안팎에서 PostgreSQL이 같은 백엔드 PID를 반환하는지 확인합니다.
+`withSession`으로 세션을 열고, 그 세션의 `sql`과 `transactional`을 사용하세요. 다음 예제는 두 트랜잭션의 안팎에서 PostgreSQL이 같은 백엔드 PID를 반환하는지 확인합니다.
 
 ```kotlin
-db.withConnection { session ->
-    val pid = db.sql(session, "SELECT pg_backend_pid()").mapTo<Int>().one()
+db.withSession { session ->
+    val pid = session.sql("SELECT pg_backend_pid()").mapTo<Int>().one()
     repeat(2) {
-        db.transactional(session) {
+        session.transactional {
             check(db.sql("SELECT pg_backend_pid()").mapTo<Int>().one() == pid)
         }
-        check(db.sql(session, "SELECT pg_backend_pid()").mapTo<Int>().one() == pid)
+        check(session.sql("SELECT pg_backend_pid()").mapTo<Int>().one() == pid)
     }
 }
 ```
 
-취소하거나 시간을 초과했을 때 연결을 처리하는 방법은 [한 연결의 연속 트랜잭션](/reference/data-access#session-transactions)에서 확인하세요.
+취소하거나 시간을 초과한 뒤에 세션을 계속 사용할 수 있는지는 [한 연결의 연속 트랜잭션](/reference/data-access#session-transactions)에서 확인하세요.

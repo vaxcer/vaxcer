@@ -28,7 +28,17 @@ public class Database internal constructor(properties: DatabaseProperties, obser
     public constructor(properties: DatabaseProperties) : this(properties, null)
 
     public val dialect: Dialect
-    public val connectionFactory: ConnectionFactory
+
+    // TODO: Remove in 1.8.0 or later (#251).
+    @Deprecated(
+        message = "Use r2dbcConnectionFactory from org.vaxcer.data.r2dbc instead. connectionFactory is scheduled for removal in vaxcer 1.8.0 or later.",
+        replaceWith = ReplaceWith("r2dbcConnectionFactory", "org.vaxcer.data.r2dbc.r2dbcConnectionFactory"),
+        level = DeprecationLevel.WARNING,
+    )
+    public val connectionFactory: ConnectionFactory get() = connections
+
+    /** The pool, or a wrapper that reports its use. */
+    internal val connections: ConnectionFactory
     private val pool: ConnectionPool
     internal val commitTimeout = properties.commitTimeout
 
@@ -39,7 +49,7 @@ public class Database internal constructor(properties: DatabaseProperties, obser
     public val displayUrl: String
 
     init {
-        val options = properties.connectionOptions()
+        val options = properties.parseUrl()
         val driver = options.getRequiredValue(ConnectionFactoryOptions.DRIVER).toString()
         dialect = Dialect.fromDriver(driver)
         displayUrl = buildString {
@@ -71,7 +81,7 @@ public class Database internal constructor(properties: DatabaseProperties, obser
             }
             .build()
         this.pool = ConnectionPool(configuration)
-        connectionFactory = if (observer == null) this.pool else ObservedConnectionFactory(this.pool, observer)
+        connections = if (observer == null) this.pool else ObservedConnectionFactory(this.pool, observer)
         log.info("Database pool created: {} ({}, max {})", displayUrl, dialect, pool.maxSize)
     }
 
@@ -99,7 +109,7 @@ public class Database internal constructor(properties: DatabaseProperties, obser
  * even when cancellation arrives while the pool hands it over. A cancelled caller does not wait for the release.
  */
 internal suspend fun Database.validateConnection(): Boolean =
-    Mono.usingWhen(connectionFactory.create(), { Mono.from(it.validate(ValidationDepth.REMOTE)) }, Connection::close).awaitSingle()
+    Mono.usingWhen(connections.create(), { Mono.from(it.validate(ValidationDepth.REMOTE)) }, Connection::close).awaitSingle()
 
 /** Connections that may still wait for the database. Includes wrapped connections because the pool releases the physical one. */
 private val abandonedConnections = ConnectionMarks()
